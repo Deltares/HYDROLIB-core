@@ -21,8 +21,7 @@ concurrency:
 jobs:
   pip-audit:
     # poetry.lock can resolve different package versions per python version, so every python version of the test
-    # matrix in tests.yml is audited, except python 3.10. The python 3.10 branch of the lock is NOT audited: its pillow,
-    # tornado and soupsieve have known advisories whose fixed releases require python >= 3.11, so no upgrade exists.
+    # matrix in tests.yml is audited.
     strategy:
       fail-fast: false
       matrix:
