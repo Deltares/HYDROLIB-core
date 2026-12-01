@@ -72,13 +72,16 @@ def _normalize_structure_type(data: Any) -> Any:
 
 def load_model(value):
     """Load a model from a file path or return the value as is."""
+    result = value
+    if isinstance(value, str) and value.lower() == RealTime.realtime.value:
+        result = RealTime.realtime
     if isinstance(value, (str, Path)):
         path = Path(value)
         if path.suffix == ".tim":
-            return TimModel(filepath=path)
+            result = TimModel(filepath=path)
         elif path.suffix == ".bc":
-            return ForcingModel(filepath=path)
-    return value  # already a float, TimModel, or ForcingModel
+            result = ForcingModel(filepath=path)
+    return result
 
 
 ForcingDataUnion = Annotated[
