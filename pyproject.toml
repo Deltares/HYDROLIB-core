@@ -1,25 +1,28 @@
 [project]
 name = "hydrolib-core"
-version = "1.5.0"
+version = "1.6.1"
 description = "Python wrappers around D-HYDRO Suite."
 authors = [{name = "Deltares"}]
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.10,<4"
+requires-python = ">=3.11.5,<4"
 
 dependencies = [
     # exclude yanked netcdf versions 1.7.0 and 1.7.1, but include 1.7.2 (first with python 3.12 support)
     "netCDF4>=1.5,<2,!=1.7.0,!=1.7.1",
     # numpy v2 is required for python 3.13 support
     "numpy>=2.0,<3",
-    "pydantic>=2.5,<3",
+    # >=2.12: ValidationInfo.field_name is set on attribute assignment (needed by INIBasedModel)
+    "pydantic>=2.12,<3",
     "lxml>=6.0,<7",
-    "meshkernel>=8.1.3,<9",
+    "meshkernel>=8.4.0,<9",
     "strenum>=0,<1",
     "tqdm>=4.67.1,<5",
     "pandas>=2.0.0",
     "pyyaml>=6.0.2,<7",
     "pydantic-settings>=2.11.0,<3",
+    # emSign CA incident: earlier versions still trust the compromised eMudhra intermediates
+    "certifi>=2026.10.19",
 ]
 
 [project.optional-dependencies]
@@ -48,13 +51,15 @@ dev = [
     "pyfakefs>=6.0,<7",
     "geopandas>=1.0.0,<2",
     "pytest-env>=1.1,<2",
+    # emSign CA incident: earlier pip vendors a certifi that trusts the compromised eMudhra intermediates
+    "pip>=26.2.2",
 ]
 docs = [
     "openpyxl>=3.1.5,<4",
     "mkdocs>=1.2,<2",
     "mkdocs-material>=9.5,<10",
     "mkdocstrings>=1.0,<2",
-    "pymdown-extensions>=10.12,<11",
+    "pymdown-extensions>=11.0.1,<12",
     "mkdocs-autorefs>=1.2,<2",
     "mkdocs-macros-plugin>=1.3.7,<2",
     "mkdocs-table-reader-plugin>=3.1.0,<4",
@@ -65,6 +70,8 @@ docs = [
     "mkdocstrings-python>=2.0,<3",
     "mkdocs-mermaid2-plugin>=1.2.1,<2",
     "mkdocs-panzoom-plugin>=0.4.2,<0.5",
+    # emSign CA incident: earlier pip vendors a certifi that trusts the compromised eMudhra intermediates
+    "pip>=26.2.2",
 ]
 
 [project.urls]
@@ -87,7 +94,7 @@ include = [
 
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "1.5.0"
+version = "1.6.1"
 tag_format = "$version"
 version_files = [
   "pyproject.toml:version",
@@ -97,7 +104,7 @@ update_changelog_on_bump = true
 
 [tool.black]
 line-length = 88
-target-version = ['py310', 'py311', 'py312', 'py313']
+target-version = ['py311', 'py312', 'py313']
 exclude = '''
 (
   /(

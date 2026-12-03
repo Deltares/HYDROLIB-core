@@ -185,7 +185,7 @@ class SpatialBlockBuilder:
             dict[str, Any]: the keyword arguments for the `Spatial` constructor.
         """
         self._require_no_sourcemask()
-        self._set_representation()
+        self.block = self._set_representation()
         self._set_common_fields()
         return self.block
 
@@ -215,8 +215,8 @@ class SpatialBlockBuilder:
             operand = self.forcing.operand
         return operand
 
-    def _set_representation(self):
-        """Populate `self.block` with the spatial representation for this forcing.
+    def _set_representation(self) -> dict[str, Any]:
+        """Build the spatial representation for this forcing.
 
         There are three mutually exclusive representations:
 
@@ -226,6 +226,8 @@ class SpatialBlockBuilder:
         - An `initialvertical*` polygon keeps the polygon as its `dataFile`.
         - Any other quantity is a gridded data file, carrying the interpolation /
           averaging settings, operand, extrapolation toggle and tracer fields.
+          UNST-10142 / GitHub #1160 requires `bilinear` interpolation when an
+          `arcinfo` file would otherwise use `triangulation`.
 
         UNST-9218 / GitHub #1104: `initialvertical*` quantities must always use
         `interpolationMethod=constant`; the old `METHOD` value (typically 3 →
@@ -234,42 +236,60 @@ class SpatialBlockBuilder:
         """
         is_polygon = self.file_type == DataFileType.polygon
         is_initial_vertical = self.quantity_name.startswith("initialvertical")
-        if is_polygon and not is_initial_vertical:
-            self.block = {
-                "quantity": self.quantity_name,
-                "targetmaskfile": DiskOnlyFileModel(self.new_forcing_path),
-                "datavalue": self.forcing.value,
-                "operand": self._set_operand(),
-                "interpolationmethod": InterpolationMethod.constant,
-            }
-        elif is_polygon:
-            self.block = {
-                "quantity": self.quantity_name,
-                "datafile": DiskOnlyFileModel(self.new_forcing_path),
-                "datafiletype": self.file_type,
-                "interpolationmethod": InterpolationMethod.constant,
-                "operand": self._set_operand(),
-            }
-        else:
-            self.block = {
-                "quantity": self.quantity_name,
-                "datafile": DiskOnlyFileModel(self.new_forcing_path),
-                "datafiletype": self.file_type,
-            }
-            self.block = convert_interpolation_data(self.forcing, self.block)
+        if is_polygon:
             if is_initial_vertical:
-                self.block["interpolationmethod"] = InterpolationMethod.constant
-            self.block["operand"] = self._set_operand()
-            self.block["extrapolationallowed"] = bool(
-                self.forcing.extrapolation_method
-            )
-            self._add_tracers()
+                block = self._build_polygon_file()
+            else:
+                block = self._build_polygon_value()
+        else:
+            block = self._build_gridded_file(is_initial_vertical)
+        return block
 
-    def _add_tracers(self):
+    def _build_polygon_value(self) -> dict[str, Any]:
+        """Build a constant polygon-masked value representation."""
+        return {
+            "quantity": self.quantity_name,
+            "targetmaskfile": DiskOnlyFileModel(self.new_forcing_path),
+            "datavalue": self.forcing.value,
+            "operand": self._set_operand(),
+            "interpolationmethod": InterpolationMethod.constant,
+        }
+
+    def _build_polygon_file(self) -> dict[str, Any]:
+        """Build a polygon data-file representation for an initial vertical quantity."""
+        return {
+            "quantity": self.quantity_name,
+            "datafile": DiskOnlyFileModel(self.new_forcing_path),
+            "datafiletype": self.file_type,
+            "interpolationmethod": InterpolationMethod.constant,
+            "operand": self._set_operand(),
+        }
+
+    def _build_gridded_file(self, is_initial_vertical: bool) -> dict[str, Any]:
+        """Build a gridded-file representation and its interpolation settings."""
+        block = {
+            "quantity": self.quantity_name,
+            "datafile": DiskOnlyFileModel(self.new_forcing_path),
+            "datafiletype": self.file_type,
+        }
+        block = convert_interpolation_data(self.forcing, block)
+        if is_initial_vertical:
+            block["interpolationmethod"] = InterpolationMethod.constant
+        elif (
+            self.file_type == DataFileType.arcinfo
+            and block["interpolationmethod"] == InterpolationMethod.triangulation
+        ):
+            block["interpolationmethod"] = InterpolationMethod.bilinear
+        block["operand"] = self._set_operand()
+        block["extrapolationallowed"] = bool(self.forcing.extrapolation_method)
+        self._add_tracers(block)
+        return block
+
+    def _add_tracers(self, block: dict[str, Any]) -> None:
         """Copy any `tracer*` fields set on the forcing into the block unchanged."""
         for key, value in self.forcing.model_dump().items():
             if key.lower().startswith("tracer") and value is not None:
-                self.block[key] = value
+                block[key] = value
 
     def _set_common_fields(self):
         """Add the fields shared by every representation: variable name and layer.
@@ -285,6 +305,11 @@ class SpatialBlockBuilder:
 
 class SpatialConverter(BaseConverter):
     """Spatial quantities Converter."""
+
+    # The location name the kernel's bcAscii spatial reader matches a uniform forcing on
+    # (a domain-uniform forcing). Both the single-column `.tim` -> `.bc` conversion and the
+    # combined-quantity split name their `.bc` [Forcing] block this.
+    BC_LOCATION_NAME = "global"
 
     def __init__(self, mdu_parser: MDUParser, root_dir: PathOrStr = None):
         """Spatial converter constructor.
@@ -340,6 +365,11 @@ class SpatialConverter(BaseConverter):
         if data.get("datafiletype") == DataFileType.uniform:
             data = self._uniform_tim_to_bc(forcing, data, new_forcing_path)
 
+        return self._create_spatial_block(data)
+
+    @staticmethod
+    def _create_spatial_block(data: dict[str, Any]) -> Spatial:
+        """Create the `Spatial` block, wrapping any validation error in a `SpatialError`."""
         try:
             spatial_block = Spatial(**data)
         except Exception as e:
@@ -347,6 +377,47 @@ class SpatialConverter(BaseConverter):
                 f"Failed to create the Spatial object. for the following Errors: {e}"
             )
         return spatial_block
+
+    def _read_tim(self, forcing: ExtOldForcing) -> tuple[TimModel, Path]:
+        """Resolve and read a uniform `.tim`, raising if it has no data rows.
+
+        Shared by the single-column spatial conversion and the combined-quantity split.
+        """
+        tim_path = resolve_relative_to_root(forcing.filename.filepath, self.root_dir)
+        tim_model = TimModel(filepath=tim_path)
+        if not tim_model.timeseries:
+            raise SpatialError(
+                f"Invalid TIM input: '{tim_path}' contains no data rows. "
+                f"Encountered for QUANTITY={forcing.quantity}."
+            )
+        return tim_model, tim_path
+
+    def _tim_to_bc_converter(
+        self, tim_model: TimModel, forcing: ExtOldForcing, units: list[str], context: str
+    ) -> TimToForcingConverter:
+        """Build the `TimToForcingConverter` shared by the uniform `.tim` -> `.bc` paths.
+
+        It carries the reference time, the old `METHOD`-derived time interpolation, and the
+        single `BC_LOCATION_NAME` block name the kernel matches on.
+        """
+        time_unit = self._require_reference_date(context)
+        converter = TimToForcingConverter(
+            tim_model=tim_model,
+            time_unit=time_unit,
+            time_interpolation=TimeInterpolation.from_old_method(forcing.method),
+            units=units,
+            user_defined_names=[self.BC_LOCATION_NAME],
+        )
+        return converter
+
+    @staticmethod
+    def _bc_forcing_model(
+        forcing_list: list, new_forcing_path: Path
+    ) -> ForcingModel:
+        """Wrap the converted forcings in a `ForcingModel` whose file is the `.bc` sibling."""
+        forcing_model = ForcingModel(forcing=forcing_list)
+        forcing_model.filepath = Path(new_forcing_path).with_suffix(".bc")
+        return forcing_model
 
     def _uniform_tim_to_bc(
         self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
@@ -373,16 +444,8 @@ class SpatialConverter(BaseConverter):
         Raises:
             ValueError: If no valid MDU `refdate` is available.
         """
-        time_unit = self._require_reference_date("Spatial uniform TIM conversion")
-
         quantity = data["quantity"]
-        tim_path = resolve_relative_to_root(forcing.filename.filepath, self.root_dir)
-        tim_model = TimModel(filepath=tim_path)
-        if not tim_model.timeseries:
-            raise SpatialError(
-                f"Invalid TIM input: '{tim_path}' contains no data rows. "
-                f"Encountered for QUANTITY={forcing.quantity}."
-            )
+        tim_model, tim_path = self._read_tim(forcing)
         # A FILETYPE=1 uniform time series carries a single scalar column for the one
         # spatial quantity (unlike a source/sink .tim, whose columns are different
         # quantities). More than one data column has no mapping to a single [Spatial]
@@ -395,22 +458,136 @@ class SpatialConverter(BaseConverter):
                 f"QUANTITY={forcing.quantity}."
             )
         tim_model.quantities_names = [quantity]
-        units = tim_model.get_units()
-        tim_to_bc_converter = TimToForcingConverter(
-            tim_model=tim_model,
-            time_unit=time_unit,
-            time_interpolation=TimeInterpolation.from_old_method(forcing.method),
-            units=units,
-            user_defined_names=["global"],
+        converter = self._tim_to_bc_converter(
+            tim_model, forcing, tim_model.get_units(), "Spatial uniform TIM conversion"
         )
-        forcing_list = tim_to_bc_converter.convert()
-        forcing_model = ForcingModel(forcing=forcing_list)
-        forcing_model.filepath = Path(new_forcing_path).with_suffix(".bc")
+        forcing_model = self._bc_forcing_model(converter.convert(), new_forcing_path)
 
         data["datafile"] = forcing_model
         data["datafiletype"] = DataFileType.bcascii
         self.legacy_files = tim_path
         return data
+
+
+class CombinedQuantityConverter(SpatialConverter):
+    """Converter for combined quantities, e.g. `humidity_airtemperature_cloudiness`.
+
+    A combined quantity is a single `QUANTITY` that bundles several component variables (see
+    `combined_quantities` in `data.yaml`), with one data column per component.
+
+    A **uniform** combined quantity (`.tim`/`.tem`, FILETYPE=1) is split into one `[Spatial]`
+    block per component, all pointing at a single shared `.bc` `ForcingModel`: the `.bc` holds
+    one `timeseries` `[Forcing]` block carrying `time` plus every component column, and each
+    `[Spatial]` block (`dataFileType=bcAscii`) resolves to its own column by quantity name.
+    This split is required because the D-Flow FM kernel has no `bcAscii` branch for the
+    *combined* quantity name, but does accept each *component* (`humidity`, `airtemperature`,
+    ...) as a scalar `bcAscii` quantity. Verified end-to-end in D-Flow FM on the Grevelingen
+    model.
+
+    A **non-uniform** combined quantity (curvi/spiderweb/netcdf, e.g. the `airpressure_*`
+    families) is a straight pass-through: a single `[Spatial]` block keeping the native file
+    and the mapped `dataFileType`, since the kernel reads those as one combined quantity.
+    """
+
+    def convert(
+        self, forcing: ExtOldForcing, new_forcing_path: Path = None
+    ) -> Spatial | list[Spatial]:
+        """Convert an old external forcing block of a combined quantity.
+
+        Args:
+            forcing (ExtOldForcing):
+                The old forcing block, whose `QUANTITY` is configured in
+                `combined_quantities`.
+            new_forcing_path (Path):
+                The updated path to the forcing data file.
+
+        Returns:
+            Spatial | list[Spatial]: For a uniform `.tim`/`.tem`, a list of one `[Spatial]`
+            block per component (`dataFileType=bcAscii`), all sharing one `.bc` `ForcingModel`.
+            For any other file type, a single pass-through `[Spatial]` block keeping the native
+            file and the mapped `dataFileType`.
+
+        Raises:
+            SpatialError: For a uniform `.tim`, if it has no data rows or its number of
+                data columns differs from the number of configured components.
+        """
+        data = SpatialBlockBuilder(forcing, new_forcing_path).build()
+        if data.get("datafiletype") == DataFileType.uniform:
+            result = self._split_uniform_to_bc(forcing, data, new_forcing_path)
+        else:
+            result = self._create_spatial_block(data)
+        return result
+
+    def _split_uniform_to_bc(
+        self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
+    ) -> list[Spatial]:
+        """Split a uniform combined quantity into one `bcAscii` `[Spatial]` block per component.
+
+        All blocks reference one shared `.bc` `ForcingModel` (a single `timeseries` block with
+        `time` + every component column). The original `.tim` is registered as a legacy file to
+        remove, since the new blocks reference the `.bc` instead.
+        """
+        component_units = (
+            CONVERTER_DATA.external_forcing.combined_quantities.get_component_units(
+                forcing.quantity
+            )
+        )
+        tim_model, tim_path = self._read_checked_tim(forcing, list(component_units))
+        forcing_model = self._build_shared_forcing_model(
+            forcing, tim_model, component_units, new_forcing_path
+        )
+        self.legacy_files = tim_path
+        return [
+            self._component_block(data, component, forcing_model)
+            for component in component_units
+        ]
+
+    def _read_checked_tim(
+        self, forcing: ExtOldForcing, component_names: list[str]
+    ) -> tuple[TimModel, Path]:
+        """Read the uniform `.tim` and verify it has one data column per component."""
+        tim_model, tim_path = self._read_tim(forcing)
+        n_columns = len(tim_model.timeseries[0].data)
+        if n_columns != len(component_names):
+            raise SpatialError(
+                f"QUANTITY={forcing.quantity} expects {len(component_names)} data columns "
+                f"{component_names}, but '{tim_path}' has {n_columns}."
+            )
+        return tim_model, tim_path
+
+    def _build_shared_forcing_model(
+        self,
+        forcing: ExtOldForcing,
+        tim_model: TimModel,
+        component_units: dict[str, str],
+        new_forcing_path: Path,
+    ) -> ForcingModel:
+        """Build the single shared `.bc` `ForcingModel` carrying time + all component columns.
+
+        The one `[Forcing]` block is named `BC_LOCATION_NAME`; the kernel then finds each
+        component within it by quantity name.
+        """
+        converter = self._tim_to_bc_converter(
+            tim_model,
+            forcing,
+            list(component_units.values()),
+            "Combined quantity uniform TIM conversion",
+        )
+        forcing_list = converter.convert_as_single_block(
+            self.BC_LOCATION_NAME, list(component_units)
+        )
+        forcing_model = self._bc_forcing_model(forcing_list, new_forcing_path)
+        return forcing_model
+
+    def _component_block(
+        self, data: dict[str, Any], component: str, forcing_model: ForcingModel
+    ) -> Spatial:
+        """Build one component `[Spatial]` block referencing the shared `.bc` as `bcAscii`."""
+        block_data = dict(data)
+        block_data["quantity"] = component
+        block_data["datafile"] = forcing_model
+        block_data["datafiletype"] = DataFileType.bcascii
+        return self._create_spatial_block(block_data)
 
 
 class BoundaryConditionConverter(BaseConverter):
@@ -639,7 +816,7 @@ class BoundaryConditionConverter(BaseConverter):
         forcings_list = []
 
         if len(tim_files) > 0:
-            vector_component_units = CONVERTER_DATA.external_forcing.get_vector_component_units(
+            vector_component_units = CONVERTER_DATA.external_forcing.vector_quantities.get_component_units(
                 forcing.quantity
             )
             vector_quantities = None
@@ -1581,10 +1758,8 @@ class LateralConverter(BaseConverter):
         location_data = self._get_location_data(forcing)
 
         time_unit = self._require_reference_date("Lateral conversion")
-
         data = {
             **location_data,
-            "name": forcing.quantity,
             "locationtype": location_type,
             "discharge": self._get_discharge(forcing, time_unit),
         }
@@ -1629,7 +1804,7 @@ class LateralConverter(BaseConverter):
         if tim_files:
             tim_model = BoundaryConditionConverter.merge_tim_files(tim_files, quantity)
             n_columns = len(tim_model.get_units())
-            tim_model.quantities_names = ["discharge"] * n_columns
+            tim_model.quantities_names = ["lateral_discharge"] * n_columns
             self.legacy_files = tim_files
             result = tim_model
         else:
@@ -1720,7 +1895,8 @@ class LateralConverter(BaseConverter):
             raise ValueError("Lateral conversion expects FILENAME to be a PolyFile.")
 
         return {
-            "id": forcing.filename.get_id(),
+            # ext.lateral.id should match bc.forcing.name for the forcing to be found
+            "id": forcing.filename.filepath.stem,
             "locationfile": forcing.filename.filepath,
         }
 
@@ -1811,6 +1987,10 @@ class ConverterFactory:
         """
         if str(quantity).lower().startswith(MASS_BALANCE_AREA_PREFIXES):
             converter = MassBalanceAreaConverter(mdu_parser=mdu_parser)
+        elif CONVERTER_DATA.external_forcing.combined_quantities.get_component_units(
+            quantity
+        ):
+            converter = CombinedQuantityConverter(mdu_parser=mdu_parser, root_dir=root_dir)
         elif (
             ConverterFactory.contains(ExtOldMeteoQuantity, quantity)
             or ConverterFactory.contains(ExtOldInitialConditionQuantity, quantity)
@@ -2146,6 +2326,43 @@ class TimToForcingConverter:
             ],
         )
 
+        return [forcing]
+
+    def convert_as_single_block(
+        self, name: str, quantity_names: list[str]
+    ) -> list[TimeSeries]:
+        """Convert the TIM into one `timeseries` block carrying time + every data column.
+
+        Unlike `_convert_scalar_quantities` (one block per column) and
+        `_convert_vector_quantities` (a `vector = ...` block), this emits a single `[Forcing]`
+        block whose `quantityUnitPair`s are `time` plus one plain scalar per column. It is used
+        for a combined quantity: the per-component `[Spatial]` blocks each resolve to their own
+        column in this one block by quantity name.
+
+        Args:
+            name (str): The `[Forcing]` block name.
+            quantity_names (list[str]): The component quantity names, in TIM column order.
+
+        Returns:
+            list[TimeSeries]: A single-element list with the combined `timeseries` block.
+        """
+        df = self.tim_model_df
+        time_data = df.index.tolist()
+        quantity_unit_pairs = [QuantityUnitPair(quantity="time", unit=self.time_unit)]
+        quantity_unit_pairs = quantity_unit_pairs + [
+            QuantityUnitPair(quantity=quantity, unit=unit)
+            for quantity, unit in zip(quantity_names, self.units)
+        ]
+        forcing = TimeSeries(
+            name=name,
+            function="timeseries",
+            timeinterpolation=self.time_interpolation,
+            quantityunitpair=quantity_unit_pairs,
+            datablock=[
+                [time_val, *row]
+                for time_val, row in zip(time_data, df.values.tolist())
+            ],
+        )
         return [forcing]
 
 
