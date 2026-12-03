@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.dflowfm.bc.models import TimeInterpolation
 from hydrolib.core.dflowfm.ext.models import ExtModel, SourceSink, ForcingModel
 from hydrolib.core.dflowfm.extold.models import (
@@ -1383,7 +1384,7 @@ class TestMainConverter:
         # no other structures, lateral or meteo data
         assert len(ext_model.lateral) == 0
         assert len(ext_model.meteo) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         quantities = ext_model.sourcesink
         quantities[0].name = "discharge_salinity_temperature_sorsin"
 

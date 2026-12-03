@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.base.utils import FilePathStyleConverter, PathStyle
 from hydrolib.core.dflowfm.ext.models import (
     Boundary,
@@ -323,7 +324,7 @@ class TestExternalFocingConverter:
 
         assert isinstance(converter.ext_model, ExtModel)
         assert converter.ext_model.filepath == rdir / "new-external-forcing.ext"
-        assert isinstance(converter.structure_model, StructureModel)
+        assert isinstance(converter.structure_model, DiskOnlyFileModel)
         assert converter.structure_model.filepath == rdir / "new-structure.ini"
 
     def test_path_not_exist(self):

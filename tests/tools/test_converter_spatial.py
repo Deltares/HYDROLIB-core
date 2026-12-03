@@ -332,7 +332,7 @@ class TestSpatialE2E:
             )
             assert spatial.operand == Operand.override
 
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert len(ext_model.meteo) == 0
 
 
@@ -605,7 +605,7 @@ class TestSpatialUniformTimToBcE2E:
         assert forcing_block.quantityunitpair[0].unit == "MINUTES SINCE 2001-01-01 00:00:00"
         assert forcing_block.datablock == [[0.0, 1.0], [100.0, 2.0]]
 
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert len(ext_model.meteo) == 0
 
     def test_saved_files_written_to_disk(self, model_copy: Path):
@@ -916,5 +916,5 @@ class TestWaqQuantitiesConversion:
             f"Expected {_BOUNDARY_BLOCKS_COUNT} boundary blocks, got {len(ext_model.boundary)}"
         )
 
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert len(ext_model.meteo) == 0
