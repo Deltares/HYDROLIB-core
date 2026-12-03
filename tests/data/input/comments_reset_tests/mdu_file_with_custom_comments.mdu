@@ -9,7 +9,6 @@ pathsRelativeToParent = 0             # Whether or not (1/0) to resolve file nam
 
 [Geometry]
 netFile                        =         # OUTDATED COMMENT 1
-bathymetryFile                 =         # OUTDATED COMMENT 2
 iniFieldFile                   =         # OUTDATED COMMENT 3
 waterLevIniFile                =         # Initial water levels sample file <*.xyz>.
 useCaching                     = 1       # Use caching for geometrical/network-related items (0: no, 1: yes) (section C.19).
