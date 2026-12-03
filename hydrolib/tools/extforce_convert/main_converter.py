@@ -314,7 +314,7 @@ class ExternalForcingConverter:
 
     def update(
         self,
-    ) -> Tuple[ExtModel, StructureModel] | None:
+    ) -> Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
         """Convert the old external forcing file to a new format files.
 
         Notes:
@@ -325,7 +325,7 @@ class ExternalForcingConverter:
             forcing model; the converter no longer produces an initial field file.
 
         Returns:
-            Tuple[ExtModel, StructureModel] | None:
+            Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
                 The updated models (already written to disk). Maybe used
                 at call site to inspect the updated models.
         """
@@ -535,7 +535,10 @@ class ExternalForcingConverter:
             recursive (bool, optional): Defaults to True.
                 Save the models recursively.
         """
-        if len(self.structure_model.structure) > 0:
+        if (
+                isinstance(self.structure_model, StructureModel)
+                and len(self.structure_model.structure) > 0
+        ):
             self._save_structure_model(backup, recursive)
 
         if len(self.mba_model.massbalancearea) > 0:
