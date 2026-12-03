@@ -691,7 +691,8 @@ class ExternalForcingConverter:
             remove_old_ext_file=remove_old_ext_file,
         )
 
-        if len(self.structure_model.structure) > 0:
+        if  (isinstance(self.structure_model, StructureModel) and
+                len(self.structure_model.structure) > 0):
             self.mdu_parser.update_structure_file(self.structure_model.filepath.name)
 
         if len(self.mba_model.massbalancearea) > 0:
