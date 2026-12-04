@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from tqdm import tqdm
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.base.file_manager import PathOrStr
 from hydrolib.core.base.utils import PathStyle
 from hydrolib.core.dflowfm.bc.models import ForcingModel
@@ -150,9 +151,7 @@ class ExternalForcingConverter:
         )
 
         path = rdir / "new-structure.ini" if structure_file is None else structure_file
-        self._structure_model = construct_filemodel_new_or_existing(
-            StructureModel, path, recurse=False
-        )
+        self._structure_model = DiskOnlyFileModel(filepath=path)
 
         path = rdir / "new_mba.ini" if mba_file is None else mba_file
         self._mba_model = construct_filemodel_new_or_existing(
@@ -245,7 +244,7 @@ class ExternalForcingConverter:
         self._pre_existing_new_ext_tracers = self._read_new_ext_tracer_quantities()
 
     @property
-    def structure_model(self) -> StructureModel:
+    def structure_model(self) -> DiskOnlyFileModel:
         """StructureModel: object with all structure blocks."""
         if not hasattr(self, "_structure_model"):
             raise ValueError(
@@ -315,7 +314,7 @@ class ExternalForcingConverter:
 
     def update(
         self,
-    ) -> Tuple[ExtModel, StructureModel] | None:
+    ) -> Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
         """Convert the old external forcing file to a new format files.
 
         Notes:
@@ -326,7 +325,7 @@ class ExternalForcingConverter:
             forcing model; the converter no longer produces an initial field file.
 
         Returns:
-            Tuple[ExtModel, StructureModel] | None:
+            Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
                 The updated models (already written to disk). Maybe used
                 at call site to inspect the updated models.
         """
@@ -536,7 +535,10 @@ class ExternalForcingConverter:
             recursive (bool, optional): Defaults to True.
                 Save the models recursively.
         """
-        if len(self.structure_model.structure) > 0:
+        if (
+                isinstance(self.structure_model, StructureModel)
+                and len(self.structure_model.structure) > 0
+        ):
             self._save_structure_model(backup, recursive)
 
         if len(self.mba_model.massbalancearea) > 0:
@@ -689,7 +691,8 @@ class ExternalForcingConverter:
             remove_old_ext_file=remove_old_ext_file,
         )
 
-        if len(self.structure_model.structure) > 0:
+        if  (isinstance(self.structure_model, StructureModel) and
+                len(self.structure_model.structure) > 0):
             self.mdu_parser.update_structure_file(self.structure_model.filepath.name)
 
         if len(self.mba_model.massbalancearea) > 0:
