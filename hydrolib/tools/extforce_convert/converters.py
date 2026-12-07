@@ -343,7 +343,7 @@ class SpatialConverter(BaseConverter):
         `dataFileType=bcAscii` (`.bc`) per the D-Flow FM User Manual. The `.tim` is
         converted to a `ForcingModel` attached to the block as its `dataFile`, so a
         recursive save writes the `.bc` alongside the external forcings file.
-        Uniform wind magnitude/direction (`windxy`, FILETYPE=2) is similarly
+        Uniform wind magnitude/direction (`.wnd`, FILETYPE=2) is similarly
         converted to a vector `.bc` without changing the input values.
 
         Args:
@@ -369,9 +369,9 @@ class SpatialConverter(BaseConverter):
             data = self._uniform_tim_to_bc(forcing, data, new_forcing_path)
         elif (
             data.get("datafiletype") == DataFileType.unimagdir
-            and str(forcing.quantity).lower() == "windxy"
+            and forcing.filename.filepath.suffix.lower() == ".wnd"
         ):
-            data = self._unimagdir_wind_to_bc(forcing, data, new_forcing_path)
+            data = self._unimagdir_to_bc(forcing, data, new_forcing_path)
 
         return self._create_spatial_block(data)
 
@@ -476,10 +476,10 @@ class SpatialConverter(BaseConverter):
         self.legacy_files = tim_path
         return data
 
-    def _unimagdir_wind_to_bc(
+    def _unimagdir_to_bc(
         self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
     ) -> dict[str, Any]:
-        """Convert uniform wind magnitude and nautical direction to a vector BC."""
+        """Convert a uniform `.wnd` magnitude/direction file to a vector BC."""
         tim_model, wind_path = self._read_tim(forcing)
         n_columns = len(tim_model.timeseries[0].data)
         if n_columns != 2:
@@ -497,7 +497,7 @@ class SpatialConverter(BaseConverter):
             "Spatial wind magnitude/direction conversion",
         )
         data["datafile"] = self._bc_forcing_model(
-            converter.convert(vector_quantities={"windxy": component_units}),
+            converter.convert(vector_quantities={data["quantity"]: component_units}),
             new_forcing_path,
         )
         data["datafiletype"] = DataFileType.bcascii

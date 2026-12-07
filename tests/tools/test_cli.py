@@ -100,7 +100,16 @@ def test_mdufile_ok(monkeypatch, capsys, input_files_dir: Path):
 
 
 @pytest.mark.parametrize("remove_legacy", [False, True])
-def test_cli_converts_uniform_wind_to_bc(tmp_path: Path, remove_legacy: bool):
+@pytest.mark.parametrize(
+    ("quantity", "wind_extension"),
+    [
+        ("windxy", ".wnd"),
+        ("custom_wind_quantity", ".WND"),
+    ],
+)
+def test_cli_converts_uniform_wnd_to_bc(
+    tmp_path: Path, remove_legacy: bool, quantity: str, wind_extension: str
+):
     mdu_file = tmp_path / "model.mdu"
     mdu_file.write_text(
         "[external forcing]\n"
@@ -114,9 +123,10 @@ def test_cli_converts_uniform_wind_to_bc(tmp_path: Path, remove_legacy: bool):
         "Temperature = 0\n"
     )
     (tmp_path / "old.ext").write_text(
-        "QUANTITY=windxy\nFILENAME=wind.wnd\nFILETYPE=2\nMETHOD=1\nOPERAND=O\n"
+        f"QUANTITY={quantity}\nFILENAME=wind{wind_extension}\n"
+        "FILETYPE=2\nMETHOD=1\nOPERAND=O\n"
     )
-    wind_file = tmp_path / "wind.wnd"
+    wind_file = tmp_path / f"wind{wind_extension}"
     wind_file.write_text(
         "* time, magnitude and nautical direction\n"
         "4.2076800e+06 3.000000e+00 3.000000e+02\n"
@@ -130,7 +140,7 @@ def test_cli_converts_uniform_wind_to_bc(tmp_path: Path, remove_legacy: bool):
     ext = ExtModel(filepath=tmp_path / "new.ext", recurse=False)
     assert len(ext.spatial) == 1
     block = ext.spatial[0]
-    assert block.quantity == "windxy"
+    assert block.quantity == quantity
     assert block.datafiletype == DataFileType.bcascii
     assert block.datafile.filepath.name == "wind.bc"
     bc = ForcingModel(filepath=tmp_path / "wind.bc")
@@ -139,7 +149,7 @@ def test_cli_converts_uniform_wind_to_bc(tmp_path: Path, remove_legacy: bool):
     assert wind.timeinterpolation == TimeInterpolation.linear
     assert wind.quantityunitpair[0].unit.lower() == "minutes since 2013-01-01 00:00:00"
     vector = wind.quantityunitpair[1]
-    assert vector.vectorname == "windxy"
+    assert vector.vectorname == quantity
     assert vector.elementname == ["magnitude", "direction"]
     assert [q.unit for q in vector.quantityunitpair] == ["m s-1", "degree"]
     assert wind.datablock == [[4207680.0, 3.0, 300.0], [4222080.0, 3.0, 180.0]]
