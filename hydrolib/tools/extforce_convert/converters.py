@@ -369,7 +369,6 @@ class SpatialConverter(BaseConverter):
             data = self._uniform_tim_to_bc(forcing, data, new_forcing_path)
         elif (
             data.get("datafiletype") == DataFileType.unimagdir
-            and forcing.filename.filepath.suffix.lower() == ".wnd"
         ):
             data = self._unimagdir_to_bc(forcing, data, new_forcing_path)
 
@@ -479,7 +478,11 @@ class SpatialConverter(BaseConverter):
     def _unimagdir_to_bc(
         self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
     ) -> dict[str, Any]:
-        """Convert a uniform `.wnd` magnitude/direction file to a vector BC."""
+        """Convert legacy FILETYPE=2 uniform wind data from a `.wnd` file to a vector BC.
+
+        The input time series contains two data columns: wind magnitude (m s-1) and
+        direction (degree).
+        """
         tim_model, wind_path = self._read_tim(forcing)
         n_columns = len(tim_model.timeseries[0].data)
         if n_columns != 2:

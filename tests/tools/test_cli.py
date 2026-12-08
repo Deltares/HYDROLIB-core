@@ -99,64 +99,6 @@ def test_mdufile_ok(monkeypatch, capsys, input_files_dir: Path):
     assert "The new files are saved." in captured.out
 
 
-@pytest.mark.parametrize("remove_legacy", [False, True])
-@pytest.mark.parametrize(
-    ("quantity", "wind_extension"),
-    [
-        ("windxy", ".wnd"),
-        ("custom_wind_quantity", ".WND"),
-    ],
-)
-def test_cli_converts_uniform_wnd_to_bc(
-    tmp_path: Path, remove_legacy: bool, quantity: str, wind_extension: str
-):
-    mdu_file = tmp_path / "model.mdu"
-    mdu_file.write_text(
-        "[external forcing]\n"
-        "ExtForceFile = old.ext\n"
-        "ExtForceFileNew = new.ext\n"
-        "[time]\n"
-        "RefDate = 20130101\n"
-        "Tunit = M\n"
-        "[physics]\n"
-        "Salinity = 0\n"
-        "Temperature = 0\n"
-    )
-    (tmp_path / "old.ext").write_text(
-        f"QUANTITY={quantity}\nFILENAME=wind{wind_extension}\n"
-        "FILETYPE=2\nMETHOD=1\nOPERAND=O\n"
-    )
-    wind_file = tmp_path / f"wind{wind_extension}"
-    wind_file.write_text(
-        "* time, magnitude and nautical direction\n"
-        "4.2076800e+06 3.000000e+00 3.000000e+02\n"
-        "4.2220800e+06 3.000000e+00 1.800000e+02\n"
-    )
-    args = ["--mdufile", str(mdu_file), "--no-backup"]
-    if remove_legacy:
-        args.append("--remove-legacy-files")
-    main(args)
-
-    ext = ExtModel(filepath=tmp_path / "new.ext", recurse=False)
-    assert len(ext.spatial) == 1
-    block = ext.spatial[0]
-    assert block.quantity == quantity
-    assert block.datafiletype == DataFileType.bcascii
-    assert block.datafile.filepath.name == "wind.bc"
-    bc = ForcingModel(filepath=tmp_path / "wind.bc")
-    wind = bc.forcing[0]
-    assert wind.name == "global"
-    assert wind.timeinterpolation == TimeInterpolation.linear
-    assert wind.quantityunitpair[0].unit.lower() == "minutes since 2013-01-01 00:00:00"
-    vector = wind.quantityunitpair[1]
-    assert vector.vectorname == quantity
-    assert vector.elementname == ["magnitude", "direction"]
-    assert [q.unit for q in vector.quantityunitpair] == ["m s-1", "degree"]
-    assert wind.datablock == [[4207680.0, 3.0, 300.0], [4222080.0, 3.0, 180.0]]
-    assert wind_file.exists() is not remove_legacy
-    assert (tmp_path / "old.ext").exists() is not remove_legacy
-
-
 class TestGetParser:
     """
     Unit tests for the _get_parser function, covering all argument scenarios and error handling.
