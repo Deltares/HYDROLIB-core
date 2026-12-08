@@ -321,8 +321,9 @@ class SpatialConverter(BaseConverter):
                 (`.wnd`, FILETYPE=2) data file to a `.bc` file, which
                 requires the reference time the parser exposes. Defaults to None.
             root_dir (PathOrStr, optional):
-                Root directory used to resolve the data file paths. Only needed for
-                uniform time-series to `.bc` conversion. Defaults to None.
+                Root directory used to resolve data file paths for uniform time-series
+                (`.tim`) and wind magnitude/direction (`.wnd`) conversions to `.bc`.
+                Defaults to None.
         """
         super().__init__(mdu_parser=mdu_parser, root_dir=root_dir)
 
