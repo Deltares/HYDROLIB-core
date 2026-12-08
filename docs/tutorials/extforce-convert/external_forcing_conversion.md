@@ -182,6 +182,7 @@ Sometimes the conversion can be relatively slow:
 
 ### Known exclusions
 - The `StructureFile` file (e.g. `structures.ini`) is deliberately left untouched by `extforce-convert`. Users can manually update their structure file to the latest version (v3.x) by reading and writing it with `hydrolib.core.dflowfm.structure.models.StructureModel`. However, this step is excluded in the automatic conversion since this might cause different model results. To retain the old structure behaviour as close as possible, consult the [D-Flow FM User manual](https://content.oss.deltares.nl/delft3d/D-Flow_FM_User_Manual.pdf) section C.14.10 and manually update your structure file and mdu file.
+- The `InifieldFile` file is not yet converted by `extforce-convert`, this will be implemented with [#1188](https://github.com/Deltares/HYDROLIB-core/issues/1188) in a future version of HYDROLIB-core.
 
 ### Known issues in the Delft3D FM 2027.01 kernel
 
@@ -191,7 +192,6 @@ The `extforce-convert` tool helps you with converting your model to the new ext 
 - spatially uniform data in combination with targetMaskFile does not work: [UNST-10507](https://issuetracker.deltares.nl/browse/UNST-10507)
 - not possbile to multipy bcascii global timeseries with xyz sample set in new ext file (this was possible in old ext): [UNST-10530](https://issuetracker.deltares.nl/browse/UNST-10530)
 - pump in structures v3 goes in opposite direction compared to structures v0: [UNST-10462](https://issuetracker.deltares.nl/browse/UNST-10462) / [UNST-10496](https://issuetracker.deltares.nl/browse/UNST-10496)
-
 
 ## Additional Notes
 
