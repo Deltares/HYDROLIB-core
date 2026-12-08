@@ -5,7 +5,7 @@ description = "Python wrappers around D-HYDRO Suite."
 authors = [{name = "Deltares"}]
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.10,<4"
+requires-python = ">=3.11.5,<4"
 
 dependencies = [
     # exclude yanked netcdf versions 1.7.0 and 1.7.1, but include 1.7.2 (first with python 3.12 support)
@@ -104,7 +104,7 @@ update_changelog_on_bump = true
 
 [tool.black]
 line-length = 88
-target-version = ['py310', 'py311', 'py312', 'py313']
+target-version = ['py311', 'py312', 'py313']
 exclude = '''
 (
   /(
