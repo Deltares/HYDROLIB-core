@@ -565,7 +565,7 @@ class TestExternalFocingConverter:
                 mdu_parser=_make_mdu_parser_mock(Path(mock_ext_old_model.filepath).parent),
             )
 
-        converter.structure_model.filepath = tmp_path / "new-structure.ini"
+        converter.structure_model = tmp_path / "new-structure.ini"
         converter.structure_model.structure = [
             Weir(
                 id="weir_id",
