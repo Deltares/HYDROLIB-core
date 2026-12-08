@@ -787,7 +787,7 @@ class TestUpdate:
         assert len(ext_model.spatial) == num_quantities
         # no other structures, lateral, or meteo data
         assert len(ext_model.lateral) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert [
             ext_model.spatial[i].datafiletype for i in range(num_quantities)
         ] == old_forcing_file_meteo["file_type"]
@@ -814,7 +814,7 @@ class TestUpdate:
         # no other structures, lateral or meteo data
         assert len(ext_model.lateral) == 0
         assert len(ext_model.meteo) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert [
             ext_model.spatial[i].datafiletype for i in range(num_quantities)
         ] == old_forcing_file_initial_condition["file_type"]
