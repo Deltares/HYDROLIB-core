@@ -465,7 +465,7 @@ class TestExternalFocingConverter:
         quantities = [forcing.quantity for forcing in converter.extold_model.forcing]
         assert all([quantity in old_forcing_file_quantities for quantity in quantities])
 
-    def test_update_mdu_file(self):
+    def test_update_mdu_file(self, tmp_path: Path):
         """
         Test the _update_mdu_file method of the ExternalForcingConverter class.
 
@@ -510,8 +510,10 @@ class TestExternalFocingConverter:
             _header="Structure",
         )
 
-        converter.structure_model.structure = [structure]
-
+        converter.structure_model = tmp_path / "new-structure.ini"
+        structure_model = converter.structure_model
+        assert isinstance(structure_model, StructureModel)
+        structure_model.structure = [structure]
         converter._update_mdu_file()
 
         # Verify that the external forcing file was updated
@@ -533,7 +535,7 @@ class TestExternalFocingConverter:
         # Test case: no structures
         mock_mdu_parser.reset_mock()
         mock_mdu_parser.has_structure_file.return_value = False
-        converter.structure_model.structure = []
+        structure_model.structure = []
         converter._update_mdu_file()
         mock_mdu_parser.update_structure_file.assert_not_called()
 
