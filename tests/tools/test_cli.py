@@ -6,9 +6,6 @@ from unittest.mock import patch
 import pytest
 
 from hydrolib.core import __version__
-from hydrolib.core.dflowfm.bc.models import ForcingModel, TimeInterpolation
-from hydrolib.core.dflowfm.ext.models import ExtModel
-from hydrolib.core.dflowfm.inifield import DataFileType
 from hydrolib.tools.extforce_convert.cli import ExternalForcingConverter, main
 
 
