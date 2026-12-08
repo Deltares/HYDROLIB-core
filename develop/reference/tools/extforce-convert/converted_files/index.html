@@ -62,7 +62,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4692,6 +4692,9 @@ Mapped to <code>[spatial]</code> (new external forcings):
 - A uniform time series (<code>FILETYPE=1</code>, a <code>.tim</code> file) is converted to a <code>.bc</code> file: the block gets
   <code>dataFileType = bcAscii</code>, <code>dataFile</code> points to a <code>.bc</code> file with the same path and stem as the <code>.tim</code>, and the <code>.tim</code>
   is recorded in <code>converter.legacy_files</code>. The <code>.tim</code> must have a single data column and the MDU <code>RefDate</code> is required.
+- Uniform wind magnitude and nautical direction (<code>QUANTITY=windxy</code>, <code>FILETYPE=2</code>) become a <code>bcAscii</code>
+  file with a <code>global</code> forcing and <code>windxy:magnitude,direction</code> vector. The input values and MDU
+  reference date are preserved, and the original file is recorded in <code>converter.legacy_files</code>.
 - <code>windspeedfactor</code> and <code>solarradiationfactor</code> are always written with <code>operand = multiply</code>, whatever <code>OPERAND</code> says.
 - Extrapolation options:
   - <code>EXTRAPOLATIONMETHOD</code>/<code>EXTRAPOLATION_METHOD</code> (int/flag) → <code>extrapolationAllowed</code> (boolean)
@@ -4808,8 +4811,8 @@ forcings file. The converter resolves them through the <code>renamed_quantities<
 that exact casing.</p>
 <h5 id="filetype-mapping-legacy-new">FILETYPE mapping (legacy → new)<a class="headerlink" href="#filetype-mapping-legacy-new" title="Permanent link">&para;</a></h5>
 <ul>
-<li>1 → <code>uniform</code></li>
-<li>2 → <code>unimagdir</code></li>
+<li>1 → <code>uniform</code> (converted to <code>bcAscii</code> for uniform time series)</li>
+<li>2 → <code>unimagdir</code> (converted to <code>bcAscii</code> for <code>windxy</code>)</li>
 <li>4 → <code>arcinfo</code></li>
 <li>5 → <code>spiderweb</code></li>
 <li>6 → <code>curvigrid</code></li>
