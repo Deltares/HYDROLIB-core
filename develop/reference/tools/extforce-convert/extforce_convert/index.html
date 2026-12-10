@@ -62,7 +62,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -4005,9 +4005,10 @@ You're not viewing the latest release version.
 <li>A new external forcings file (<code>ExtModel</code>) with <code>[Boundary]</code>, <code>[Lateral]</code>, <code>[SourceSink]</code> and <code>[Spatial]</code> blocks.
   Meteo, initial-condition and parameter quantities all become <code>[Spatial]</code> blocks; the converter no longer writes an
   initial field file.</li>
-<li>A structures file (<code>StructureModel</code>) with <code>Structure</code> blocks.</li>
 <li>A mass balance area file (<code>MassBalanceAreaModel</code>) with <code>MassBalanceArea</code> blocks.</li>
 </ul>
+<p>The structure file is not converted: it is neither read nor rewritten, see
+<a href="../converted_files/#structure-files">Structure files</a>.</p>
 <p>It orchestrates per-forcing conversion using a pluggable converter factory (<code>ConverterFactory</code>) that selects a concrete converter based on the forcing quantity. An MDU parser (<code>MDUParser</code>) is required: it supplies the model metadata the converters need, and the MDU file is updated to point to the newly generated files. The class can also back up/clean legacy artifacts.</p>
 <p>Typical place in a larger system: infrastructure/tooling layer. It acts as a migration utility or pipeline step used to modernize project inputs.</p>
 <h3 id="22-key-responsibilities-and-collaborations">2.2. Key Responsibilities and Collaborations<a class="headerlink" href="#22-key-responsibilities-and-collaborations" title="Permanent link">&para;</a></h3>
@@ -4017,7 +4018,7 @@ You're not viewing the latest release version.
 <li>For each forcing block:</li>
 <li>Detect and skip unsupported quantities (optionally strict or permissive via <code>debug</code>).</li>
 <li>Choose and invoke the appropriate converter via <code>ConverterFactory</code>.</li>
-<li>Append the converted block(s) to the correct target model (<code>ExtModel</code>, <code>StructureModel</code>, or <code>MassBalanceAreaModel</code>).
+<li>Append the converted block(s) to the correct target model (<code>ExtModel</code> or <code>MassBalanceAreaModel</code>).
     A converter may return several blocks for one legacy quantity (e.g. a combined quantity split into one
     <code>[Spatial]</code> block per component); all of them are appended.</li>
 <li>Make blocks that write the same <code>.bc</code> file share one <code>ForcingModel</code> (<code>ForcingFileRegistry</code>), so the file is
@@ -4029,7 +4030,6 @@ You're not viewing the latest release version.
 <ul>
 <li><code>hydrolib.core.dflowfm.extold.models.ExtOldModel</code> (input): Parsed representation of old <code>.ext</code>; the source of forcings.</li>
 <li><code>hydrolib.core.dflowfm.ext.models.ExtModel</code> (output): Destination model for boundary, lateral, source/sink and spatial blocks.</li>
-<li><code>hydrolib.core.dflowfm.structure.models.StructureModel</code> (output): Destination model for structures.</li>
 <li><code>hydrolib.core.dflowfm.mba.models.MassBalanceAreaModel</code> (output): Destination model for mass balance areas.</li>
 <li><code>hydrolib.tools.extforce_convert.converters.ConverterFactory</code> (strategy selection): Creates the correct converter class for a given quantity.</li>
 <li><code>BoundaryConditionConverter</code>, <code>LateralConverter</code>, <code>SourceSinkConverter</code>, <code>SpatialConverter</code> and <code>MassBalanceAreaConverter</code> are the concrete converters used depending on the quantity. Meteo, initial-condition and parameter quantities are routed to <code>SpatialConverter</code> (producing <code>[Spatial]</code> blocks); combined quantities (e.g. a wind vector) go to <code>CombinedQuantityConverter</code>, a <code>SpatialConverter</code> subclass that splits them into one block per component.</li>
@@ -4063,7 +4063,7 @@ You're not viewing the latest release version.
 <li>Parameters:<ul>
 <li><code>extold_model</code>: Path to legacy <code>.ext</code> or an <code>ExtOldModel</code> instance. If a path or str, the file is loaded via <code>_read_old_file()</code>.</li>
 <li><code>ext_file</code>: Destination path for new external forcings (<code>ExtModel</code>). Defaults to <code>new-external-forcing.ext</code> in the directory of the MDU file. If the file exists, the converted quantities are appended to it.</li>
-<li><code>structure_file</code>: Destination path for <code>StructureModel</code>. Defaults to <code>new-structure.ini</code> in the MDU directory.</li>
+<li><code>structure_file</code>: Path of the structure file. It is held as a <code>DiskOnlyFileModel</code> and is neither read nor written. Defaults to <code>new-structure.ini</code> in the MDU directory.</li>
 <li><code>mdu_parser</code>: <strong>Required</strong> <code>MDUParser</code>. Provides FM metadata (e.g., <code>refdate</code>, temperature/salinity), the root directory (the MDU's parent), and is used to update the MDU file.</li>
 <li><code>verbose</code>: If <code>True</code>, prints conversion details to stdout.</li>
 <li><code>path_style</code>: Controls conversion/interpretation of absolute paths (Windows/Unix style) when reading/writing models.</li>
@@ -4149,10 +4149,10 @@ You're not viewing the latest release version.
 <p>Set: <code>ext_model(path: PathOrStr)</code>: Replaces the destination model using <code>construct_filemodel_new_or_existing</code>.</p>
 </li>
 <li>
-<p><code>structure_model: StructureModel</code></p>
+<p><code>structure_model: DiskOnlyFileModel</code></p>
 </li>
 <li>
-<p>Get/Set analogous to <code>ext_model</code>.</p>
+<p>Get: The structure file, which is neither read nor rewritten.</p>
 </li>
 <li>
 <p><code>mba_model: MassBalanceAreaModel</code></p>
@@ -4180,14 +4180,14 @@ You're not viewing the latest release version.
 <p>Exceptions: If <code>debug</code> is <code>False</code>, errors on unsupported quantities (raised by <code>CONVERTER_DATA.check_unsupported_quantities</code>).</p>
 </li>
 <li>
-<p><code>update(self) -&gt; tuple[ExtModel, StructureModel] | None</code></p>
+<p><code>update(self) -&gt; tuple[ExtModel, DiskOnlyFileModel]</code></p>
 </li>
 <li>Purpose: Convert all eligible forcings from the legacy model and append them to the correct destination models.</li>
 <li>Behavior:<ul>
 <li>Logs details if <code>verbose</code>.</li>
 <li>Iterates forcings, shows a progress bar (<code>tqdm</code>).</li>
 <li>For unsupported quantities: prints a message (with <code>debug</code> state) and skips.</li>
-<li>For supported quantities: calls <code>_convert_forcing</code>, which returns one block or a list of blocks. Each block is registered with the <code>ForcingFileRegistry</code> (shared <code>.bc</code> files), mapped to the destination model by type (<code>_type_field_map</code>: <code>Boundary</code>, <code>Lateral</code>, <code>SourceSink</code>, <code>Spatial</code> -&gt; <code>ExtModel</code>; <code>Structure</code> -&gt; <code>StructureModel</code>; <code>MassBalanceArea</code> -&gt; <code>MassBalanceAreaModel</code>) and appended.</li>
+<li>For supported quantities: calls <code>_convert_forcing</code>, which returns one block or a list of blocks. Each block is registered with the <code>ForcingFileRegistry</code> (shared <code>.bc</code> files), mapped to the destination model by type (<code>_type_field_map</code>: <code>Boundary</code>, <code>Lateral</code>, <code>SourceSink</code>, <code>Spatial</code> -&gt; <code>ExtModel</code>; <code>MassBalanceArea</code> -&gt; <code>MassBalanceAreaModel</code>) and appended.</li>
 <li>Updates the MDU file (<code>_update_mdu_file</code>).</li>
 <li>If any unsupported quantities exist, prunes <code>extold_model.forcing</code> to contain only those remaining unsupported forcings.</li>
 </ul>
@@ -4206,7 +4206,6 @@ You're not viewing the latest release version.
 </li>
 <li>Purpose: Persist the new/updated models to disk and the updated MDU file.</li>
 <li>Behavior:<ul>
-<li>Saves <code>StructureModel</code> if it has any <code>structure</code> entries (the <code>[General]</code> block is always written).</li>
 <li>Saves <code>MassBalanceAreaModel</code> if it has any <code>massbalancearea</code> entries (the <code>[General]</code> block is always written).</li>
 <li>If unsupported quantities exist, backs up and saves the old <code>ExtOldModel</code> (containing only unsupported entries after <code>update</code>).</li>
 <li>Saves <code>ExtModel</code> if it has any forcing blocks (<code>n_forcing_blocks</code>), with a backup first if overwriting and <code>backup=True</code>; the <code>[General]</code> block is always written.</li>
@@ -4236,7 +4235,6 @@ You're not viewing the latest release version.
 <li>Exceptions: <code>ValueError</code> if MDU info missing for <code>SourceSink</code> or boundary conversions.</li>
 <li><code>_resolve_forcing_path(self, forcing, ref_path) -&gt; Path</code> (resolves the data file of a <code>[Spatial]</code> block relative to the new ext file, honouring <code>pathsRelativeToParent</code>).</li>
 <li><code>_update_mdu_file(self) -&gt; None</code> (also sets <code>mbaFile</code> and <code>mbaInterval</code> when mass balance areas were converted; <code>mbaInterval</code> is taken from <code>DtMassBalance</code>, falling back to <code>DtProcesses</code>, with a <code>UserWarning</code> if neither exists).</li>
-<li><code>_save_structure_model(self, backup: bool, recursive: bool) -&gt; None</code></li>
 <li><code>_save_mba_model(self, backup: bool, recursive: bool) -&gt; None</code></li>
 <li><code>_log_conversion_details(self) -&gt; None</code></li>
 </ul>
@@ -4269,7 +4267,7 @@ You're not viewing the latest release version.
     <span class="n">mdu_parser</span><span class="o">=</span><span class="n">mdu_parser</span><span class="p">,</span>  
     <span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  
 <span class="p">)</span>  
-<span class="n">ext_model</span><span class="p">,</span> <span class="n">struct_model</span> <span class="o">=</span> <span class="n">converter</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<span class="n">ext_model</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">converter</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
 <span class="n">converter</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">backup</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 <ul>
@@ -4325,7 +4323,7 @@ You're not viewing the latest release version.
 <li><code>debug=False</code> (strict): raises on unsupported quantities during detection.</li>
 <li><code>debug=True</code> (permissive): allows conversion to proceed, skipping unsupported ones.</li>
 <li>Destination models are created (or opened if existing) in the MDU file’s directory unless the MDU references other paths (<code>from_mdu</code>) or explicit paths are passed to the constructor.</li>
-<li>Saved models use <code>exclude_unset=True</code>, and the <code>[General]</code> block of the ext, structure and mass balance area files is set explicitly so that it is always written.</li>
+<li>Saved models use <code>exclude_unset=True</code>, and the <code>[General]</code> block of the ext and mass balance area files is set explicitly so that it is always written.</li>
 <li>Same-quantity block order is preserved: blocks are appended in legacy file order, because the kernel applies them top to bottom.</li>
 </ul>
 <hr />
@@ -4358,7 +4356,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     subgraph Filesystem
       OldExt[(old.ext file)]
       NewExt[(new external forcings .ext)]
-      NewStr[(structures.ini)]
       NewMba[(new_mba.ini)]
       Backups[(.bak backups)]
     end
@@ -4366,7 +4363,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     Client[[Caller]] --&gt; Conv[ExternalForcingConverter]
     Conv --&gt; OldExt
     Conv --&gt; NewExt
-    Conv --&gt; NewStr
     Conv --&gt; NewMba
     Conv -. optional .-&gt; Backups
 
@@ -4407,12 +4403,12 @@ Hold "Ctrl" to enable pan &amp; zoom
     class ExternalForcingConverter {
         + __init__(extold_model, ext_file, structure_file, mdu_parser, verbose, path_style, debug, mba_file)
         + from_mdu(mdu_file, path_style, debug) ExternalForcingConverter
-        + update() tuple~ExtModel, StructureModel~
+        + update() tuple~ExtModel, DiskOnlyFileModel~
         + save(backup, recursive) void
         + clean() void
         + check_unsupported_quantities() list~str~
         + ext_model: ExtModel
-        + structure_model: StructureModel
+        + structure_model: DiskOnlyFileModel
         + mba_model: MassBalanceAreaModel
         + extold_model: ExtOldModel
         + root_dir: Path
@@ -4426,7 +4422,6 @@ Hold "Ctrl" to enable pan &amp; zoom
 
     ExternalForcingConverter --&gt; ExtOldModel : reads
     ExternalForcingConverter --&gt; ExtModel : writes
-    ExternalForcingConverter --&gt; StructureModel : writes
     ExternalForcingConverter --&gt; MassBalanceAreaModel : writes
     ExternalForcingConverter --&gt; MDUParser : requires
     ExternalForcingConverter ..&gt; ConverterFactory : uses
@@ -4463,7 +4458,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     participant Conv as ExternalForcingConverter
     participant Old as ExtOldModel
     participant NewExt as ExtModel
-    participant NewStr as StructureModel
     participant NewMba as MassBalanceAreaModel
     participant CF as ConverterFactory
     participant FS as FileSystem
@@ -4473,7 +4467,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     MDU--&gt;&gt;Conv: extforce file, refdate, temp/salinity flags
     Conv-&gt;&gt;Old: load legacy ext (if given as path)
     Conv-&gt;&gt;NewExt: load new ext (if given as path)
-    Conv-&gt;&gt;NewStr: load new structure file (if it exists)
     Conv-&gt;&gt;NewMba: load new mass balance area file (if it exists)
 
     Client-&gt;&gt;Conv: update
@@ -4489,14 +4482,12 @@ Hold "Ctrl" to enable pan &amp; zoom
             end
             Conv-&gt;&gt;Conv: convert forcing
             Conv-&gt;&gt;NewExt: append if Boundary/Lateral/SourceSink/Spatial
-            Conv-&gt;&gt;NewStr: append if Structure
             Conv-&gt;&gt;NewMba: append if MassBalanceArea
         end
     end
     Conv-&gt;&gt;MDU: update file references
 
     Client-&gt;&gt;Conv: save (backup=true)
-    Conv-&gt;&gt;NewStr: save (if any structures)
     Conv-&gt;&gt;NewMba: save (if any mass balance areas)
     Conv-&gt;&gt;Old: save unsupported-only (if any)
     Conv-&gt;&gt;NewExt: save (if any forcing blocks)
@@ -4619,7 +4610,6 @@ Hold "Ctrl" to enable pan &amp; zoom
     <span class="n">extold_model</span><span class="o">=</span><span class="s2">".../old.ext"</span><span class="p">,</span>
     <span class="n">mdu_parser</span><span class="o">=</span><span class="n">MDUParser</span><span class="p">(</span><span class="s2">".../model.mdu"</span><span class="p">),</span>
     <span class="n">ext_file</span><span class="o">=</span><span class="s2">".../new/forcings.ext"</span><span class="p">,</span>
-    <span class="n">structure_file</span><span class="o">=</span><span class="s2">".../new/structures.ini"</span><span class="p">,</span>
     <span class="n">mba_file</span><span class="o">=</span><span class="s2">".../new/mba.ini"</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="n">converter</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
@@ -4631,9 +4621,8 @@ Hold "Ctrl" to enable pan &amp; zoom
 <span class="c1"># Create a converter from the FM model so the required MDU metadata is available.</span>
 <span class="n">converter</span> <span class="o">=</span> <span class="n">ExternalForcingConverter</span><span class="o">.</span><span class="n">from_mdu</span><span class="p">(</span><span class="s2">"path/to/model.mdu"</span><span class="p">)</span>
 
-<span class="n">ext_model</span><span class="p">,</span> <span class="n">struct_model</span> <span class="o">=</span> <span class="n">converter</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+<span class="n">ext_model</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">converter</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
 <span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">ext_model</span><span class="o">.</span><span class="n">spatial</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">ext_model</span><span class="o">.</span><span class="n">boundary</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">struct_model</span><span class="o">.</span><span class="n">structure</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">converter</span><span class="o">.</span><span class="n">mba_model</span><span class="o">.</span><span class="n">massbalancearea</span><span class="p">))</span>
 </code></pre></div>
 <hr />
