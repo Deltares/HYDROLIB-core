@@ -81,6 +81,49 @@ class TestFileVersionForLocationFile:
         )
         assert version >= (3, 1)
 
+    @pytest.mark.parametrize("exclude_unset", [False, True])
+    def test_structure_file_gets_saved_to_new_version(
+        self, tmp_path, exclude_unset
+    ):
+        non_converted = (
+            "[structure]\n"
+            "id = Schaar\n"
+            "type = generalstructure\n"
+            "polylinefile = Schaar.pli\n"
+            "crestLevel = -5.75\n"
+            "gateLowerEdgeLevel = gate.tim\n"
+            "pos_freegateflowcoeff = 1.03\n"
+            "neg_contrcoeffreegate = 0.6\n"
+        )
+        input_path = tmp_path / "non_converted.ini"
+        input_path.write_text(non_converted, encoding="utf-8")
+        model = StructureModel(filepath=input_path, recurse=False)
+        output_path = tmp_path / "converted.ini"
+
+        model.save(filepath=output_path, recurse=False, exclude_unset=exclude_unset)
+
+        parser = ConfigParser(inline_comment_prefixes=("#",))
+        parser.read_string(output_path.read_text(encoding="utf-8"))
+        assert parser.has_section("General") == (not exclude_unset)
+        if parser.has_section("General"):
+            assert parser["General"]["fileType"] == "structure"
+            assert parser["General"]["fileVersion"] == model.general.fileversion
+            assert tuple(
+                int(part) for part in parser["General"]["fileVersion"].split(".")
+            ) >= (3, 1)
+
+        structure = parser["Structure"]
+        assert structure["id"] == "Schaar"
+        assert structure["type"] == "generalStructure"
+        assert structure["locationFile"] == "Schaar.pli"
+        assert structure.getfloat("crestLevel") == pytest.approx(-5.75)
+        assert structure["gateLowerEdgeLevel"] == "gate.tim"
+        assert structure.getfloat("posFreeGateFlowCoeff") == pytest.approx(1.03)
+        assert structure.getfloat("negContrCoefFreeGate") == pytest.approx(0.6)
+        assert "polylinefile" not in structure
+        assert "pos_freegateflowcoeff" not in structure
+        assert "neg_contrcoeffreegate" not in structure
+
     def test_version_is_kept_when_no_structure_uses_a_location_file(self, tmp_path):
         path = tmp_path / "structures.ini"
         path.write_text(self._header("1.00") + self._branch_weir)

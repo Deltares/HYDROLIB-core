@@ -6,8 +6,10 @@
 - A new external forcings file (`ExtModel`) with `[Boundary]`, `[Lateral]`, `[SourceSink]` and `[Spatial]` blocks.
   Meteo, initial-condition and parameter quantities all become `[Spatial]` blocks; the converter no longer writes an
   initial field file.
-- A structures file (`StructureModel`) with `Structure` blocks.
 - A mass balance area file (`MassBalanceAreaModel`) with `MassBalanceArea` blocks.
+
+The structure file is not converted: it is neither read nor rewritten, see
+[Structure files](converted_files.md#structure-files).
 
 It orchestrates per-forcing conversion using a pluggable converter factory (`ConverterFactory`) that selects a concrete converter based on the forcing quantity. An MDU parser (`MDUParser`) is required: it supplies the model metadata the converters need, and the MDU file is updated to point to the newly generated files. The class can also back up/clean legacy artifacts.
 
@@ -21,7 +23,7 @@ Primary responsibilities:
 - For each forcing block:
   - Detect and skip unsupported quantities (optionally strict or permissive via `debug`).
   - Choose and invoke the appropriate converter via `ConverterFactory`.
-  - Append the converted block(s) to the correct target model (`ExtModel`, `StructureModel`, or `MassBalanceAreaModel`).
+  - Append the converted block(s) to the correct target model (`ExtModel` or `MassBalanceAreaModel`).
     A converter may return several blocks for one legacy quantity (e.g. a combined quantity split into one
     `[Spatial]` block per component); all of them are appended.
   - Make blocks that write the same `.bc` file share one `ForcingModel` (`ForcingFileRegistry`), so the file is
@@ -33,7 +35,6 @@ Key collaborators and how they’re used:
 
 - `hydrolib.core.dflowfm.extold.models.ExtOldModel` (input): Parsed representation of old `.ext`; the source of forcings.
 - `hydrolib.core.dflowfm.ext.models.ExtModel` (output): Destination model for boundary, lateral, source/sink and spatial blocks.
-- `hydrolib.core.dflowfm.structure.models.StructureModel` (output): Destination model for structures.
 - `hydrolib.core.dflowfm.mba.models.MassBalanceAreaModel` (output): Destination model for mass balance areas.
 - `hydrolib.tools.extforce_convert.converters.ConverterFactory` (strategy selection): Creates the correct converter class for a given quantity.
   - `BoundaryConditionConverter`, `LateralConverter`, `SourceSinkConverter`, `SpatialConverter` and `MassBalanceAreaConverter` are the concrete converters used depending on the quantity. Meteo, initial-condition and parameter quantities are routed to `SpatialConverter` (producing `[Spatial]` blocks); combined quantities (e.g. a wind vector) go to `CombinedQuantityConverter`, a `SpatialConverter` subclass that splits them into one block per component.
@@ -68,7 +69,7 @@ Constructor
   - Parameters:
     - `extold_model`: Path to legacy `.ext` or an `ExtOldModel` instance. If a path or str, the file is loaded via `_read_old_file()`.
     - `ext_file`: Destination path for new external forcings (`ExtModel`). Defaults to `new-external-forcing.ext` in the directory of the MDU file. If the file exists, the converted quantities are appended to it.
-    - `structure_file`: Destination path for `StructureModel`. Defaults to `new-structure.ini` in the MDU directory.
+    - `structure_file`: Path of the structure file. It is held as a `DiskOnlyFileModel` and is neither read nor written. Defaults to `new-structure.ini` in the MDU directory.
     - `mdu_parser`: **Required** `MDUParser`. Provides FM metadata (e.g., `refdate`, temperature/salinity), the root directory (the MDU's parent), and is used to update the MDU file.
     - `verbose`: If `True`, prints conversion details to stdout.
     - `path_style`: Controls conversion/interpretation of absolute paths (Windows/Unix style) when reading/writing models.
@@ -126,8 +127,8 @@ Properties
   - Get: Destination external forcings model. Raises `ValueError` if unexpectedly unset.
   - Set: `ext_model(path: PathOrStr)`: Replaces the destination model using `construct_filemodel_new_or_existing`.
 
-- `structure_model: StructureModel`
-  - Get/Set analogous to `ext_model`.
+- `structure_model: DiskOnlyFileModel`
+  - Get: The structure file, which is neither read nor rewritten.
 
 - `mba_model: MassBalanceAreaModel`
   - Get/Set analogous to `ext_model`.
@@ -145,13 +146,13 @@ Public methods
   - Side effects: None.
   - Exceptions: If `debug` is `False`, errors on unsupported quantities (raised by `CONVERTER_DATA.check_unsupported_quantities`).
 
-- `update(self) -> tuple[ExtModel, StructureModel] | None`
+- `update(self) -> tuple[ExtModel, DiskOnlyFileModel]`
   - Purpose: Convert all eligible forcings from the legacy model and append them to the correct destination models.
   - Behavior:
     - Logs details if `verbose`.
     - Iterates forcings, shows a progress bar (`tqdm`).
     - For unsupported quantities: prints a message (with `debug` state) and skips.
-    - For supported quantities: calls `_convert_forcing`, which returns one block or a list of blocks. Each block is registered with the `ForcingFileRegistry` (shared `.bc` files), mapped to the destination model by type (`_type_field_map`: `Boundary`, `Lateral`, `SourceSink`, `Spatial` -> `ExtModel`; `Structure` -> `StructureModel`; `MassBalanceArea` -> `MassBalanceAreaModel`) and appended.
+    - For supported quantities: calls `_convert_forcing`, which returns one block or a list of blocks. Each block is registered with the `ForcingFileRegistry` (shared `.bc` files), mapped to the destination model by type (`_type_field_map`: `Boundary`, `Lateral`, `SourceSink`, `Spatial` -> `ExtModel`; `MassBalanceArea` -> `MassBalanceAreaModel`) and appended.
     - Updates the MDU file (`_update_mdu_file`).
     - If any unsupported quantities exist, prunes `extold_model.forcing` to contain only those remaining unsupported forcings.
   - Returns: `(ext_model, structure_model)` for inspection by callers. Nothing is written to disk until `save()`; inspect `mba_model` through its property.
@@ -163,7 +164,6 @@ Public methods
 - `save(self, backup: bool = True, recursive: bool = True) -> None`
   - Purpose: Persist the new/updated models to disk and the updated MDU file.
   - Behavior:
-    - Saves `StructureModel` if it has any `structure` entries (the `[General]` block is always written).
     - Saves `MassBalanceAreaModel` if it has any `massbalancearea` entries (the `[General]` block is always written).
     - If unsupported quantities exist, backs up and saves the old `ExtOldModel` (containing only unsupported entries after `update`).
     - Saves `ExtModel` if it has any forcing blocks (`n_forcing_blocks`), with a backup first if overwriting and `backup=True`; the `[General]` block is always written.
@@ -186,7 +186,6 @@ Static/Protected helpers (summarized for completeness; not typically called by c
   - Exceptions: `ValueError` if MDU info missing for `SourceSink` or boundary conversions.
 - `_resolve_forcing_path(self, forcing, ref_path) -> Path` (resolves the data file of a `[Spatial]` block relative to the new ext file, honouring `pathsRelativeToParent`).
 - `_update_mdu_file(self) -> None` (also sets `mbaFile` and `mbaInterval` when mass balance areas were converted; `mbaInterval` is taken from `DtMassBalance`, falling back to `DtProcesses`, with a `UserWarning` if neither exists).
-- `_save_structure_model(self, backup: bool, recursive: bool) -> None`
 - `_save_mba_model(self, backup: bool, recursive: bool) -> None`
 - `_log_conversion_details(self) -> None`
 
@@ -220,7 +219,7 @@ converter = ExternalForcingConverter(
     mdu_parser=mdu_parser,  
     verbose=True,  
 )  
-ext_model, struct_model = converter.update()
+ext_model, _ = converter.update()
 converter.save(backup=True)
 ```
 
@@ -276,7 +275,7 @@ Important invariants/constraints:
   - `debug=False` (strict): raises on unsupported quantities during detection.
   - `debug=True` (permissive): allows conversion to proceed, skipping unsupported ones.
 - Destination models are created (or opened if existing) in the MDU file’s directory unless the MDU references other paths (`from_mdu`) or explicit paths are passed to the constructor.
-- Saved models use `exclude_unset=True`, and the `[General]` block of the ext, structure and mass balance area files is set explicitly so that it is always written.
+- Saved models use `exclude_unset=True`, and the `[General]` block of the ext and mass balance area files is set explicitly so that it is always written.
 - Same-quantity block order is preserved: blocks are appended in legacy file order, because the kernel applies them top to bottom.
 
 ---
@@ -290,7 +289,6 @@ graph LR
     subgraph Filesystem
       OldExt[(old.ext file)]
       NewExt[(new external forcings .ext)]
-      NewStr[(structures.ini)]
       NewMba[(new_mba.ini)]
       Backups[(.bak backups)]
     end
@@ -298,7 +296,6 @@ graph LR
     Client[[Caller]] --> Conv[ExternalForcingConverter]
     Conv --> OldExt
     Conv --> NewExt
-    Conv --> NewStr
     Conv --> NewMba
     Conv -. optional .-> Backups
 
@@ -318,12 +315,12 @@ classDiagram
     class ExternalForcingConverter {
         + __init__(extold_model, ext_file, structure_file, mdu_parser, verbose, path_style, debug, mba_file)
         + from_mdu(mdu_file, path_style, debug) ExternalForcingConverter
-        + update() tuple~ExtModel, StructureModel~
+        + update() tuple~ExtModel, DiskOnlyFileModel~
         + save(backup, recursive) void
         + clean() void
         + check_unsupported_quantities() list~str~
         + ext_model: ExtModel
-        + structure_model: StructureModel
+        + structure_model: DiskOnlyFileModel
         + mba_model: MassBalanceAreaModel
         + extold_model: ExtOldModel
         + root_dir: Path
@@ -337,7 +334,6 @@ classDiagram
 
     ExternalForcingConverter --> ExtOldModel : reads
     ExternalForcingConverter --> ExtModel : writes
-    ExternalForcingConverter --> StructureModel : writes
     ExternalForcingConverter --> MassBalanceAreaModel : writes
     ExternalForcingConverter --> MDUParser : requires
     ExternalForcingConverter ..> ConverterFactory : uses
@@ -353,7 +349,6 @@ sequenceDiagram
     participant Conv as ExternalForcingConverter
     participant Old as ExtOldModel
     participant NewExt as ExtModel
-    participant NewStr as StructureModel
     participant NewMba as MassBalanceAreaModel
     participant CF as ConverterFactory
     participant FS as FileSystem
@@ -363,7 +358,6 @@ sequenceDiagram
     MDU-->>Conv: extforce file, refdate, temp/salinity flags
     Conv->>Old: load legacy ext (if given as path)
     Conv->>NewExt: load new ext (if given as path)
-    Conv->>NewStr: load new structure file (if it exists)
     Conv->>NewMba: load new mass balance area file (if it exists)
 
     Client->>Conv: update
@@ -379,14 +373,12 @@ sequenceDiagram
             end
             Conv->>Conv: convert forcing
             Conv->>NewExt: append if Boundary/Lateral/SourceSink/Spatial
-            Conv->>NewStr: append if Structure
             Conv->>NewMba: append if MassBalanceArea
         end
     end
     Conv->>MDU: update file references
 
     Client->>Conv: save (backup=true)
-    Conv->>NewStr: save (if any structures)
     Conv->>NewMba: save (if any mass balance areas)
     Conv->>Old: save unsupported-only (if any)
     Conv->>NewExt: save (if any forcing blocks)
@@ -500,7 +492,6 @@ converter = ExternalForcingConverter(
     extold_model=".../old.ext",
     mdu_parser=MDUParser(".../model.mdu"),
     ext_file=".../new/forcings.ext",
-    structure_file=".../new/structures.ini",
     mba_file=".../new/mba.ini",
 )
 converter.update()
@@ -515,9 +506,8 @@ from hydrolib.tools.extforce_convert.main_converter import ExternalForcingConver
 # Create a converter from the FM model so the required MDU metadata is available.
 converter = ExternalForcingConverter.from_mdu("path/to/model.mdu")
 
-ext_model, struct_model = converter.update()
+ext_model, _ = converter.update()
 print(len(ext_model.spatial), len(ext_model.boundary))
-print(len(struct_model.structure))
 print(len(converter.mba_model.massbalancearea))
 ```
 
