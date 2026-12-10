@@ -503,6 +503,53 @@ class TestExternalFocingConverter:
         # Verify that the structure file entry was not touched
         mock_mdu_parser.update_structure_file.assert_not_called()
 
+    def test_conversion_leaves_the_structure_file_untouched(self, tmp_path: Path):
+        """The converter must neither rewrite the structure file nor its MDU entry.
+
+        The structure file is unversioned, so loading and saving it would upgrade it, and it sits in a
+        subfolder, so rewriting the MDU entry with the file name only would break the reference.
+        """
+        mdu_file = tmp_path / "model.mdu"
+        mdu_file.write_text(
+            "[general]\n"
+            "Program = D-Flow FM\n\n"
+            "[geometry]\n"
+            "StructureFile = sub/structures.ini\n\n"
+            "[physics]\n"
+            "Salinity = 0\n\n"
+            "[time]\n"
+            "RefDate = 20200101\n\n"
+            "[external forcing]\n"
+            "ExtForceFile = old.ext\n"
+        )
+        (tmp_path / "old.ext").write_text(
+            "QUANTITY=frictioncoefficient\n"
+            "FILENAME=friction.xyz\n"
+            "FILETYPE=7\n"
+            "METHOD=5\n"
+            "OPERAND=O\n"
+        )
+        (tmp_path / "friction.xyz").write_text("0 0 1\n")
+        structure_file = tmp_path / "sub" / "structures.ini"
+        structure_file.parent.mkdir()
+        structure_file.write_text(
+            "[structure]\n"
+            "id = Schaar\n"
+            "type = generalstructure\n"
+            "polylinefile = Schaar.pli\n"
+        )
+        original_content = structure_file.read_bytes()
+
+        converter = ExternalForcingConverter.from_mdu(mdu_file)
+        converter.update()
+        converter.save(backup=True)
+
+        mdu_content = mdu_file.read_text()
+        assert "ExtForceFileNew" in mdu_content, "The model was not converted."
+        assert "StructureFile = sub/structures.ini\n" in mdu_content
+        assert structure_file.read_bytes() == original_content
+        assert list(structure_file.parent.iterdir()) == [structure_file]
+
     @pytest.fixture
     def setup_absolute_path_files(self, request, tmp_path: Path) -> dict:
         """Fixture to create temporary old external forcing and polyline files with absolute paths."""
