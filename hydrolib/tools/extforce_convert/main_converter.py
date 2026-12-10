@@ -687,7 +687,6 @@ class ExternalForcingConverter:
             print(f"* {self.extold_model.filepath}")
             print("Output:")
             print(f"* {self.ext_model.filepath}")
-            print(f"* {self.structure_model.filepath}")
 
 
 def recursive_converter(
