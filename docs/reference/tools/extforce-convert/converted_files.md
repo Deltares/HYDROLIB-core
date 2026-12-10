@@ -13,6 +13,7 @@ Before conversion
 ```
 project/
 ├─ model.mdu
+├─ structures.ini
 └─ old-forcings.ext
 ```
 
@@ -21,7 +22,7 @@ After conversion
 project/
 ├─ model.mdu                      # updated to reference new files
 ├─ new-external-forcing.ext       # ExtModel: boundary/lateral/sourcesink/spatial
-├─ new-structure.ini              # StructureModel: structures (if any)
+├─ structures.ini                 # unchanged: the converter does not read or write it
 └─ new_mba.ini                    # MassBalanceAreaModel: mass balance areas (if any)
 ```
 
@@ -61,9 +62,9 @@ ExtForceFileNew                     =                                           
   quantities are reported in the log.
 - If all the quantities are converted the `ExtForceFile` entry is removed and the `ExtForceFileNew` entry is updated to
   point to the new file.
-- If the `ExtForceFileNew`/`StructureFile`/`mbaFile` already exist, the converter will append the new entries to the existing
+- If the `ExtForceFileNew`/`mbaFile` already exist, the converter will append the new entries to the existing
   file.
-- If the `ExtForceFileNew`/`StructureFile`/`mbaFile` does not exist, the converter will create it, add the new
+- If the `ExtForceFileNew`/`mbaFile` does not exist, the converter will create it, add the new
   entries, save it, and update the MDU file to reference it.
 - `ExtForceFileNew` may list **several files separated by a space** (a file name containing spaces must be enclosed
   in double quotes; D-Flow FM 1D2D User Manual, the `ExtForceFileNew` keyword). When more than one file is listed,
@@ -119,24 +120,21 @@ extrapolationAllowed = 0                 # Optionally allow nearest neighbour ex
 - Meteo, initial-condition and parameter quantities all become `[spatial]` blocks in `new-external-forcing.ext`. The
   converter no longer writes an initial field file (`[initial]`/`[parameter]` blocks are deprecated in favour of
   `[spatial]`).
-- Structures go to `new-structure.ini`.
+- The structure file is not converted, see [Structure files](#structure-files).
 - Mass balance areas go to `new_mba.ini`.
 - The order of the blocks is the order of the legacy file: blocks of the same quantity combine top to bottom, so the
   converter never reorders them.
 
-### After: structures (`new-structure.ini`)
-Only created and saved if there are converted structures.
+### Structure files
+The converter does not read, upgrade or rewrite the structure file, and leaves the `StructureFile` keyword in the MDU
+as it is. Upgrading a structure file to the current file version can require manual changes to both the structure file
+and the MDU. To upgrade one anyway, load and save it with `StructureModel`, and check the result:
 
-```ini
-[General]
-fileVersion = 1.00
-fileType    = structure
+```python
+from hydrolib.core.dflowfm.structure.models import StructureModel
 
-[structure]
-id       = weir_001
-class    = weir
-branchId = main_channel
-chainage = 1234.0
+structure_model = StructureModel("path/to/structures.ini")
+structure_model.save()
 ```
 
 ### MDU references: before vs after
@@ -154,7 +152,7 @@ After (simplified)
 ExtForceFileNew = new-external-forcing.ext
 
 [geometry]
-StructureFile  = new-structure.ini             ; only if structures exist
+StructureFile  = structures.ini                ; unchanged
 
 [output]
 mbaFile        = new_mba.ini                    ; only if mass balance areas exist
@@ -234,7 +232,6 @@ A single legacy block may be routed to different destination models depending on
   `new-external-forcing.ext`.
 - Boundary quantities → `[boundary]` block in `new-external-forcing.ext` and a `.bc` file is generated/updated.
 - Source/sink quantities → `[sourcesink]` block in `new-external-forcing.ext` and a `.bc` file is generated/updated.
-- Structures → `[structure]` in `new-structure.ini`.
 - Mass balance area quantities (`waqmassbalancearea<name>`) → `[MassBalanceArea]` block in a new `_mba.ini`
   file, plus `mbaFile`/`mbaInterval` keywords in the MDU `[output]` section.
 

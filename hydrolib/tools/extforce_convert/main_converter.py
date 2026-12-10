@@ -64,8 +64,8 @@ class ExternalForcingConverter:
     ):
         r"""Initialize the converter.
 
-        The converter will create new external forcing and structure files in the same directory as the
-        old external forcing file, if no paths were given by the user for the new models.
+        The converter will create new external forcing and mass balance area files in the same directory as the
+        MDU file, if no paths were given by the user for the new models. The structure file is not converted.
 
         Args:
             extold_model (PathOrStr, ExtOldModel):
@@ -74,7 +74,7 @@ class ExternalForcingConverter:
             ext_file (PathOrStr, optional):
                 Path to the new external forcing file.
             structure_file (PathOrStr, optional):
-                Path to the structure file.
+                Path to the structure file. It is neither read nor written.
             mdu_parser (MDUParser):
                 Parser for the MDU file.
             verbose (bool, optional, Defaults to False):
@@ -595,7 +595,7 @@ class ExternalForcingConverter:
     ) -> ExternalForcingConverter:
         """Create the converter from the MDU file.
 
-        The output file paths (new external forcings, structures and mass balance area files) are
+        The file paths (new external forcings, structures and mass balance area files) are
         always read from the MDU file itself. When the MDU references an existing file the converted
         quantities are appended to it; otherwise a default file is created next to the old external
         forcing file.

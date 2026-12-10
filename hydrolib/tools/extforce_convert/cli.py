@@ -1,7 +1,7 @@
 """CLI.
 
-CLI for converting D-Flow FM legacy external forcings files to current external forcings,
-structure, and mass balance area files.
+CLI for converting D-Flow FM legacy external forcings files to current external forcings
+and mass balance area files.
 """
 
 import argparse
@@ -107,7 +107,8 @@ def _get_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="extforce_convert",
-        description="Convert D-Flow FM legacy external forcings files to current external forcings file/initial fields file/structures file.",
+        description="Convert D-Flow FM legacy external forcings files to current external forcings and mass balance area "
+        "files. Structure files are not converted.",
     )
 
     parser.add_argument("--version", action="version", version=__version__)
