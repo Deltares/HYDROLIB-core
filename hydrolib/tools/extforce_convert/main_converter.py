@@ -29,11 +29,6 @@ from hydrolib.core.dflowfm.mba.models import (
     MassBalanceAreaGeneral,
     MassBalanceAreaModel,
 )
-from hydrolib.core.dflowfm.structure.models import (
-    Structure,
-    StructureGeneral,
-    StructureModel,
-)
 from hydrolib.tools.extforce_convert.converters import (
     BoundaryConditionConverter,
     ConverterFactory,
@@ -245,18 +240,12 @@ class ExternalForcingConverter:
 
     @property
     def structure_model(self) -> DiskOnlyFileModel:
-        """StructureModel: object with all structure blocks."""
+        """DiskOnlyFileModel: the structure file, which is neither read nor rewritten."""
         if not hasattr(self, "_structure_model"):
             raise ValueError(
-                "structure_model not set, please use the `structure_model` setter. to set it."
+                "structure_model is not set."
             )
         return self._structure_model
-
-    @structure_model.setter
-    def structure_model(self, path: PathOrStr):
-        self._structure_model = construct_filemodel_new_or_existing(
-            StructureModel, path
-        )
 
     @property
     def mba_model(self) -> MassBalanceAreaModel:
@@ -308,13 +297,12 @@ class ExternalForcingConverter:
             Lateral: (self.ext_model, "lateral"),
             SourceSink: (self.ext_model, "sourcesink"),
             Spatial: (self.ext_model, "spatial"),
-            Structure: (self.structure_model, "structure"),
             MassBalanceArea: (self.mba_model, "massbalancearea"),
         }
 
     def update(
         self,
-    ) -> Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
+    ) -> Tuple[ExtModel, DiskOnlyFileModel]:
         """Convert the old external forcing file to a new format files.
 
         Notes:
@@ -325,7 +313,7 @@ class ExternalForcingConverter:
             forcing model; the converter no longer produces an initial field file.
 
         Returns:
-            Tuple[ExtModel, StructureModel | DiskOnlyFileModel] | None:
+            Tuple[ExtModel, DiskOnlyFileModel]:
                 The updated models (already written to disk). Maybe used
                 at call site to inspect the updated models.
         """
@@ -535,12 +523,6 @@ class ExternalForcingConverter:
             recursive (bool, optional): Defaults to True.
                 Save the models recursively.
         """
-        if (
-                isinstance(self.structure_model, StructureModel)
-                and len(self.structure_model.structure) > 0
-        ):
-            self._save_structure_model(backup, recursive)
-
         if len(self.mba_model.massbalancearea) > 0:
             self._save_mba_model(backup, recursive)
 
@@ -566,20 +548,6 @@ class ExternalForcingConverter:
 
         self.mdu_parser.clean()
         self.mdu_parser.save(backup=backup)
-
-    def _save_structure_model(self, backup: bool, recursive: bool):
-        if backup and self.structure_model.filepath.exists():
-            backup_file(self.structure_model.filepath)
-
-        # explicitly set the [General] block to ensure it's always written to the new structure file.
-        # without it, the structure file will be saved without it as the exclude_unset=True
-        self.structure_model.general = StructureGeneral(
-            fileVersion=self.structure_model.general.fileversion,
-            fileType=self.structure_model.general.filetype,
-        )
-        self.structure_model.save(
-            recurse=recursive, exclude_unset=True, path_style=self.path_style
-        )
 
     def _save_mba_model(self, backup: bool, recursive: bool):
         if backup and self.mba_model.filepath.exists():
@@ -676,12 +644,11 @@ class ExternalForcingConverter:
         )
 
     def _update_mdu_file(self):
-        """Update the MDU file with the new external forcings files, initial fields and structures files.
+        """Update the MDU file with the new external forcings and mass balance area files.
 
         Notes:
             - The MDU file is updated in place.
-            - The InifieldFile and StructureFile blocks are updated only if they were not present in the file,
-            if not, they will be created in the same directory as the mdu file.
+            - The StructureFile keyword is left untouched.
         """
         remove_old_ext_file = False if self.un_supported_quantities else True
 
@@ -690,10 +657,6 @@ class ExternalForcingConverter:
             num_quantities=self.ext_model.n_forcing_blocks,
             remove_old_ext_file=remove_old_ext_file,
         )
-
-        if  (isinstance(self.structure_model, StructureModel) and
-                len(self.structure_model.structure) > 0):
-            self.mdu_parser.update_structure_file(self.structure_model.filepath.name)
 
         if len(self.mba_model.massbalancearea) > 0:
             self.mdu_parser.update_mba_file(self.mba_model.filepath.name)
