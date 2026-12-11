@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.dflowfm.common.models import Operand
 from hydrolib.core.dflowfm.ext.models import ForcingModel, Lateral, LateralError
 from hydrolib.core.dflowfm.extold.models import ExtOldFileType, ExtOldForcing, ExtOldMethod
@@ -249,7 +250,7 @@ class TestMainConverter:
 		converter.save(backup=False, recursive=True)
 
 		assert len(ext_model.lateral) == 2
-		assert len(structure_model.structure) == 0
+		assert isinstance(structure_model, DiskOnlyFileModel)
 		assert output_file.exists()
 		diff = compare_two_files(
 			lateral_expected_ext_file,

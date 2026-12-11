@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.base.utils import FilePathStyleConverter, PathStyle
 from hydrolib.core.dflowfm.ext.models import (
     Boundary,
@@ -17,7 +18,6 @@ from hydrolib.core.dflowfm.ext.models import (
     SourceSink,
 )
 from hydrolib.core.dflowfm.extold.models import ExtOldModel
-from hydrolib.core.dflowfm.structure.models import FlowDirection, StructureModel, Weir
 from hydrolib.tools.extforce_convert import main_converter
 
 from hydrolib.tools.extforce_convert.main_converter import (
@@ -323,7 +323,7 @@ class TestExternalFocingConverter:
 
         assert isinstance(converter.ext_model, ExtModel)
         assert converter.ext_model.filepath == rdir / "new-external-forcing.ext"
-        assert isinstance(converter.structure_model, StructureModel)
+        assert isinstance(converter.structure_model, DiskOnlyFileModel)
         assert converter.structure_model.filepath == rdir / "new-structure.ini"
 
     def test_path_not_exist(self):
@@ -471,7 +471,7 @@ class TestExternalFocingConverter:
         This test verifies that:
         1. The external forcing file is updated in the MDU file
         2. An inifield file entry is added if it doesn't exist and there are initial fields or parameters
-        3. A structure file entry is added if it doesn't exist and there are structures
+        3. The structure file entry is left untouched
         """
         mock_ext_old_model = MagicMock(spec=ExtOldModel)
         mock_ext_old_model.filepath = Path("tests/data/input/mock_file.ext")
@@ -493,96 +493,62 @@ class TestExternalFocingConverter:
             )
 
         mock_mdu_parser = MagicMock()
-        mock_mdu_parser.has_structure_file.return_value = False
         converter._mdu_parser = mock_mdu_parser
-
-        # Add some structures to the structure model
-        structure = Weir(
-            id="weir_id",
-            name="W001",
-            branchid="branch",
-            chainage=3.0,
-            allowedflowdir=FlowDirection.positive,
-            crestlevel=10.5,
-            crestwidth=None,
-            usevelocityheight=False,
-            _header="Structure",
-        )
-
-        converter.structure_model.structure = [structure]
 
         converter._update_mdu_file()
 
         # Verify that the external forcing file was updated
         mock_mdu_parser.update_extforce_file_new.assert_called_once()
 
-        # Verify that the structure file was added
-        mock_mdu_parser.update_structure_file.assert_called_once_with(
-            converter.structure_model.filepath.name
-        )
-
-        # Test case: structure file already exists
-        mock_mdu_parser.reset_mock()
-        mock_mdu_parser.has_structure_file.return_value = True
-        converter._update_mdu_file()
-        mock_mdu_parser.update_structure_file.assert_called_once_with(
-            converter.structure_model.filepath.name
-        )
-
-        # Test case: no structures
-        mock_mdu_parser.reset_mock()
-        mock_mdu_parser.has_structure_file.return_value = False
-        converter.structure_model.structure = []
-        converter._update_mdu_file()
+        # Verify that the structure file entry was not touched
         mock_mdu_parser.update_structure_file.assert_not_called()
 
-    def test_saved_structure_file_has_general_header(self, tmp_path: Path):
-        """Regression: the saved structure file must carry its [General] header.
+    def test_conversion_leaves_the_structure_file_untouched(self, tmp_path: Path):
+        """The converter must neither rewrite the structure file nor its MDU entry.
 
-        Like the new .ext file, the structure model's [General] block
-        (fileVersion/fileType) is a model default (unset) and was dropped by
-        exclude_unset, producing a structure file with no header.
+        The structure file is unversioned, so loading and saving it would upgrade it, and it sits in a
+        subfolder, so rewriting the MDU entry with the file name only would break the reference.
         """
-        mock_ext_old_model = MagicMock(spec=ExtOldModel)
-        mock_ext_old_model.filepath = Path("tests/data/input/mock_file.ext")
-        with (
-            patch(
-                "hydrolib.tools.extforce_convert.main_converter."
-                "ExternalForcingConverter._read_old_file",
-                return_value=mock_ext_old_model,
-            ),
-            patch(
-                "hydrolib.tools.extforce_convert.utils."
-                "ConverterData.check_unsupported_quantities",
-                return_value=None,
-            ),
-        ):
-            converter = ExternalForcingConverter(
-                extold_model=mock_ext_old_model,
-                mdu_parser=_make_mdu_parser_mock(Path(mock_ext_old_model.filepath).parent),
-            )
+        mdu_file = tmp_path / "model.mdu"
+        mdu_file.write_text(
+            "[general]\n"
+            "Program = D-Flow FM\n\n"
+            "[geometry]\n"
+            "StructureFile = sub/structures.ini\n\n"
+            "[physics]\n"
+            "Salinity = 0\n\n"
+            "[time]\n"
+            "RefDate = 20200101\n\n"
+            "[external forcing]\n"
+            "ExtForceFile = old.ext\n"
+        )
+        (tmp_path / "old.ext").write_text(
+            "QUANTITY=frictioncoefficient\n"
+            "FILENAME=friction.xyz\n"
+            "FILETYPE=7\n"
+            "METHOD=5\n"
+            "OPERAND=O\n"
+        )
+        (tmp_path / "friction.xyz").write_text("0 0 1\n")
+        structure_file = tmp_path / "sub" / "structures.ini"
+        structure_file.parent.mkdir()
+        structure_file.write_text(
+            "[structure]\n"
+            "id = Schaar\n"
+            "type = generalstructure\n"
+            "polylinefile = Schaar.pli\n"
+        )
+        original_content = structure_file.read_bytes()
 
-        converter.structure_model.filepath = tmp_path / "new-structure.ini"
-        converter.structure_model.structure = [
-            Weir(
-                id="weir_id",
-                name="W001",
-                branchid="branch",
-                chainage=3.0,
-                allowedflowdir=FlowDirection.positive,
-                crestlevel=10.5,
-                crestwidth=None,
-                usevelocityheight=False,
-                _header="Structure",
-            )
-        ]
+        converter = ExternalForcingConverter.from_mdu(mdu_file)
+        converter.update()
+        converter.save(backup=True)
 
-        converter._save_structure_model(backup=False, recursive=True)
-
-        text = converter.structure_model.filepath.read_text()
-        assert "[General]" in text, f"Missing [General] block in:\n{text[:200]}"
-        assert "fileVersion" in text, f"Missing fileVersion in:\n{text[:200]}"
-        assert "fileType" in text, f"Missing fileType in:\n{text[:200]}"
+        mdu_content = mdu_file.read_text()
+        assert "ExtForceFileNew" in mdu_content, "The model was not converted."
+        assert "StructureFile = sub/structures.ini\n" in mdu_content
+        assert structure_file.read_bytes() == original_content
+        assert list(structure_file.parent.iterdir()) == [structure_file]
 
     @pytest.fixture
     def setup_absolute_path_files(self, request, tmp_path: Path) -> dict:
@@ -786,7 +752,7 @@ class TestUpdate:
         assert len(ext_model.spatial) == num_quantities
         # no other structures, lateral, or meteo data
         assert len(ext_model.lateral) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert [
             ext_model.spatial[i].datafiletype for i in range(num_quantities)
         ] == old_forcing_file_meteo["file_type"]
@@ -813,7 +779,7 @@ class TestUpdate:
         # no other structures, lateral or meteo data
         assert len(ext_model.lateral) == 0
         assert len(ext_model.meteo) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         assert [
             ext_model.spatial[i].datafiletype for i in range(num_quantities)
         ] == old_forcing_file_initial_condition["file_type"]

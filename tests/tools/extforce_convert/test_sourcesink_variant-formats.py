@@ -6,6 +6,7 @@ SourceSink block with the same coordinates and z-fields as the
 new-format direct read.
 """
 
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -148,3 +149,27 @@ def test_coupled_old_to_new_matches_reference(old_folder: str, new_folder: str) 
         DATA_ROOT / old_folder,
         DATA_ROOT / new_folder,
     )
+
+
+def test_pli_with_undercover_z_column_keeps_z_values_in_conversion(
+    tmp_path: Path,
+) -> None:
+    """Issue #1301: a `.pli` (not `.pliz`) whose third column holds z must convert like a `.pliz`."""
+    old_folder = DATA_ROOT / "3cols_old_format"
+    case_folder = tmp_path / "3cols_pli"
+    shutil.copytree(old_folder, case_folder)
+    for side in ("left", "right"):
+        (case_folder / f"{side}.pliz").rename(case_folder / f"{side}.pli")
+    ext_path = case_folder / "sources.ext"
+    ext_path.write_text(ext_path.read_text().replace(".pliz", ".pli"))
+
+    converted = _convert_old_ext(case_folder / "model.mdu")
+    reference = ExtModel(DATA_ROOT / "3cols_new_format" / "sources.ext")
+
+    converted_blocks = {b.id: b for b in converted.sourcesink}
+    reference_blocks = {b.id: b for b in reference.sourcesink}
+    assert converted_blocks.keys() == reference_blocks.keys()
+    for block_id, conv in converted_blocks.items():
+        ref = reference_blocks[block_id]
+        assert _as_list(conv.zsource) != []
+        _assert_blocks_match(conv, ref, case_folder, DATA_ROOT / "3cols_new_format")
