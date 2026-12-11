@@ -68,16 +68,14 @@ class TestModels:
         path = test_output_dir / "test_symbols.mdu"
 
         model_a = FMModel()
-        assert (
-            model_a.physics.comments.initialtemperature == "Initial temperature [◦C]."
-        )
+        comment_a = model_a.physics.model_fields["initialtemperature"].description
+        assert comment_a == "Initial temperature [◦C]."
         model_a.filepath = path
         model_a.save()
 
         model_b = FMModel(filepath=path)
-        assert (
-            model_b.physics.comments.initialtemperature == "Initial temperature [◦C]."
-        )
+        comment_b = model_b.physics.model_fields["initialtemperature"].description
+        assert comment_a == "Initial temperature [◦C]."
 
     def test_default_fmmodel_saved_and_loaded_correctly(self):
         outputfile = test_output_dir / "default_fmmodel.mdu"
@@ -202,9 +200,9 @@ class TestModels:
             )
         )
         default_model = FMModel()
-        assert model.geometry.comments.uniformwidth1d == getattr(
-            default_model.geometry.comments, "uniformwidth1d"
-        )
+        default_comment = default_model.geometry.model_fields["uniformwidth1d"].description
+        model_comment = model.geometry.model_fields["uniformwidth1d"].description
+        assert model_comment == default_comment
 
         output_dir = test_output_dir / self.test_mdu_model.__name__
         output_fn = output_dir / FMModel._generate_name()
