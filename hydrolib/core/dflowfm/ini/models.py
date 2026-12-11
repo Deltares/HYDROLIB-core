@@ -429,10 +429,24 @@ class INIBasedModel(ListFieldDelimiter, BaseModel, ABC):
             if key in cls_fields:
                 key = cls_fields[key].alias
 
+            # temporarily preserving fallback option to comments class
+            # if self.comments is empty, comment is the field description,
+            # otherwise comment comes from the comments class
+            from hydrolib.core.dflowfm.ini.models import INIBasedModel
+            if self.comments == INIBasedModel.Comments():
+                if field_key in cls_fields:
+                    comment = cls_fields[field_key].description
+                else:
+                    # this fallback is required for
+                    # tests/dflowfm/ext/sourcesink/test_deltasuffix_removal.py::TestRecurseTrue
+                    # might be possible to avoid it
+                    comment = None
+            else:
+                comment = getattr(self.comments, field_key, None)
             prop = Property(
                 key=key,
                 value=self._convert_value(field_key, value, config, save_settings),
-                comment=getattr(self.comments, field_key, None),
+                comment=comment,
             )
             props.append(prop)
         return Section(header=self._header, content=props)

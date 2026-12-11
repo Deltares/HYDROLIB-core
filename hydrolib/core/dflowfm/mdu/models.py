@@ -117,38 +117,14 @@ class AutoStartOption(IntEnum):
 class General(INIGeneral):
     """The MDU file's `[General]` section with file meta data."""
 
-    class Comments(INIBasedModel.Comments):
-        """Comments for the General section fields."""
-
-        program: Optional[str] = Field("Program.", alias="program")
-        version: Optional[str] = Field(
-            "Version number of computational kernel", alias="version"
-        )
-        filetype: Optional[str] = Field("File type. Do not edit this", alias="fileType")
-        fileversion: Optional[str] = Field(
-            "File version. Do not edit this.", alias="fileVersion"
-        )
-        autostart: Optional[str] = Field(
-            "Autostart simulation after loading MDU or not (0=no, 1=autostart, 2=autostartstop).",
-            alias="autoStart",
-        )
-        pathsrelativetoparent: Optional[str] = Field(
-            "Whether or not (1/0) to resolve file names (e.g. inside the *.ext file) relative to their direct parent, instead of to the toplevel MDU working dir",
-            alias="pathsRelativeToParent",
-        )
-        guiversion: Optional[str] = Field(
-            "DeltaShell FM suite version.", alias="guiVersion"
-        )
-
-    comments: Comments = Comments()
     _header: Literal["General"] = "General"
-    program: str = Field("D-Flow FM", alias="program")
-    version: str = Field("1.2.94.66079M", alias="version")
-    filetype: Literal["modelDef"] = Field("modelDef", alias="fileType")
-    fileversion: str = Field("1.09", alias="fileVersion")
-    autostart: Optional[AutoStartOption] = Field(AutoStartOption.no, alias="autoStart")
-    pathsrelativetoparent: bool = Field(False, alias="pathsRelativeToParent")
-    guiversion: Optional[str] = Field(None, alias="guiVersion")
+    program: str = Field("D-Flow FM", alias="program", description="Program.")
+    version: str = Field("1.2.94.66079M", alias="version", description="Version number of computational kernel")
+    filetype: Literal["modelDef"] = Field("modelDef", alias="fileType", description="File type. Do not edit this")
+    fileversion: str = Field("1.09", alias="fileVersion", description="File version. Do not edit this.")
+    autostart: Optional[AutoStartOption] = Field(AutoStartOption.no, alias="autoStart", description="Autostart simulation after loading MDU or not (0=no, 1=autostart, 2=autostartstop).")
+    pathsrelativetoparent: bool = Field(False, alias="pathsRelativeToParent", description="Whether or not (1/0) to resolve file names (e.g. inside the *.ext file) relative to their direct parent, instead of to the toplevel MDU working dir")
+    guiversion: Optional[str] = Field(None, alias="guiVersion", description="DeltaShell FM suite version.")
 
 
 class Numerics(INIBasedModel):
