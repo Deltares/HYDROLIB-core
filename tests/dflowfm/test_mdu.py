@@ -75,7 +75,7 @@ class TestModels:
 
         model_b = FMModel(filepath=path)
         comment_b = model_b.physics.model_fields["initialtemperature"].description
-        assert comment_a == "Initial temperature [◦C]."
+        assert comment_b == "Initial temperature [◦C]."
 
     def test_default_fmmodel_saved_and_loaded_correctly(self):
         outputfile = test_output_dir / "default_fmmodel.mdu"
