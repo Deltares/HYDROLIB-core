@@ -647,7 +647,7 @@ class TestSpatialUniformTimToBcE2E:
             "time",
             "waqfunctionTemp",
         ]
-        assert forcing_block.quantityunitpair[0].unit == "MINUTES SINCE 2001-01-01 00:00:00"
+        assert forcing_block.quantityunitpair[0].unit == "MINUTES SINCE 2001-01-01 00:00:00 +00:00"
         assert forcing_block.datablock == [[0.0, 1.0], [100.0, 2.0]]
 
         assert isinstance(structure_model, DiskOnlyFileModel)

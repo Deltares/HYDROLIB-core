@@ -259,6 +259,10 @@ Mapped to `[spatial]` (new external forcings):
 - Uniform wind magnitude and nautical direction (`QUANTITY=windxy`, `FILETYPE=2`) become a `bcAscii`
   file with a `global` forcing and `windxy:magnitude,direction` vector. The input values and MDU
   reference date are preserved, and the original file is recorded in `converter.legacy_files`.
+- The time unit of a `.bc` file converted from a `.tim`, `.wnd` or `.tem` is built from the MDU `RefDate`. The MDU
+  `Tzone` is appended as an offset (e.g. `+01:00`, or `+00:00` for UTC), because those files hold times in the model
+  time zone and the kernel reads a time unit without an offset as UTC. This also applies to boundary, source/sink and lateral
+  forcings.
 - `windspeedfactor` and `solarradiationfactor` are always written with `operand = multiply`, whatever `OPERAND` says.
 - Extrapolation options:
   - `EXTRAPOLATIONMETHOD`/`EXTRAPOLATION_METHOD` (int/flag) → `extrapolationAllowed` (boolean)
