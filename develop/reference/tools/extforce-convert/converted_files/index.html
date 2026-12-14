@@ -4613,17 +4613,13 @@ You're not viewing the latest release version.
 them even when the MDU has no old <code>ExtForceFile</code>.</p>
 <ul>
 <li>The blocks are converted in the order they have in the inifield file (<code>[Initial]</code> and <code>[Parameter]</code> blocks
-  interleaved as written) and are put <strong>in front of</strong> the <code>[spatial]</code> blocks that were already in the new external
-  forcings file, which are in front of the blocks converted from the old external forcings file. That is the order in
-  which D-Flow FM reads the sources (inifield, new ext, old ext), so blocks of the same quantity combine as before.</li>
+  interleaved as written) and are put behind the <code>[spatial]</code> blocks that were already in the new external
+  forcings file and in front of the blocks converted from the old external forcings file. That is the order in which
+  D-Flow FM reads the sources (new ext, inifield, old ext), so blocks of the same quantity combine as before.</li>
 <li>The <code>IniFieldFile</code> entry is removed from the MDU file. The inifield file itself stays on disk, unless the legacy files
   are removed (<code>--remove-legacy-files</code> / <code>ExternalForcingConverter.clean()</code>); a file outside the MDU directory, or a
   symbolic link, is never removed (it may be shared with other models) and the converter warns. A file inside the
-  MDU directory is removed even when another MDU in that folder also refers to it. A file with a block whose <code>value</code>
-  could not be converted is not removed either (the converter warns).</li>
-<li><code>[spatial]</code> blocks are written after the <code>[boundary]</code> blocks. When an inifield tracer (<code>initialtracer*</code>,
-  <code>initialsedfrac*</code>) and a <code>[boundary]</code> tracer (<code>tracerbnd*</code>, <code>sedfracbnd*</code>) end up in the same file, the converter warns
-  that D-Flow FM may number the tracers in another order than before.</li>
+  MDU directory is removed even when another MDU in that folder also refers to it.</li>
 <li>A data file path is kept as written; with <code>PathsRelativeToParent = 1</code> it is made relative to the new external
   forcings file.</li>
 </ul>
@@ -4654,8 +4650,7 @@ them even when the MDU has no old <code>ExtForceFile</code>.</p>
 </tbody>
 </table>
 <p>Only the keywords set in the inifield are written. A polygon without a <code>value</code> (the <code>initialvertical*</code> quantities)
-keeps <code>dataFile</code> and <code>dataFileType = polygon</code>; if it has a <code>value</code>, that value cannot be converted and a warning is
-given.</p>
+keeps <code>dataFile</code> and <code>dataFileType = polygon</code>.</p>
 <h3 id="structure-files">Structure files<a class="headerlink" href="#structure-files" title="Permanent link">&para;</a></h3>
 <p>The converter does not read, upgrade or rewrite the structure file, and leaves the <code>StructureFile</code> keyword in the MDU
 as it is. Upgrading a structure file to the current file version can require manual changes to both the structure file
