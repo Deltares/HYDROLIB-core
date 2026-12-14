@@ -132,17 +132,13 @@ The `IniFieldFile` keyword is deprecated; its blocks belong in the new external 
 them even when the MDU has no old `ExtForceFile`.
 
 - The blocks are converted in the order they have in the inifield file (`[Initial]` and `[Parameter]` blocks
-  interleaved as written) and are put **in front of** the `[spatial]` blocks that were already in the new external
-  forcings file, which are in front of the blocks converted from the old external forcings file. That is the order in
-  which D-Flow FM reads the sources (inifield, new ext, old ext), so blocks of the same quantity combine as before.
+  interleaved as written) and are put behind the `[spatial]` blocks that were already in the new external
+  forcings file and in front of the blocks converted from the old external forcings file. That is the order in which
+  D-Flow FM reads the sources (new ext, inifield, old ext), so blocks of the same quantity combine as before.
 - The `IniFieldFile` entry is removed from the MDU file. The inifield file itself stays on disk, unless the legacy files
   are removed (`--remove-legacy-files` / `ExternalForcingConverter.clean()`); a file outside the MDU directory, or a
   symbolic link, is never removed (it may be shared with other models) and the converter warns. A file inside the
-  MDU directory is removed even when another MDU in that folder also refers to it. A file with a block whose `value`
-  could not be converted is not removed either (the converter warns).
-- `[spatial]` blocks are written after the `[boundary]` blocks. When an inifield tracer (`initialtracer*`,
-  `initialsedfrac*`) and a `[boundary]` tracer (`tracerbnd*`, `sedfracbnd*`) end up in the same file, the converter warns
-  that D-Flow FM may number the tracers in another order than before.
+  MDU directory is removed even when another MDU in that folder also refers to it.
 - A data file path is kept as written; with `PathsRelativeToParent = 1` it is made relative to the new external
   forcings file.
 
@@ -154,8 +150,7 @@ them even when the MDU has no old `ExtForceFile`.
 | `dataFile` (a polygon) + `dataFileType = polygon` + `value` | `targetMaskFile` + `dataValue` + `interpolationMethod = constant` |
 
 Only the keywords set in the inifield are written. A polygon without a `value` (the `initialvertical*` quantities)
-keeps `dataFile` and `dataFileType = polygon`; if it has a `value`, that value cannot be converted and a warning is
-given.
+keeps `dataFile` and `dataFileType = polygon`.
 
 ### Structure files
 The converter does not read, upgrade or rewrite the structure file, and leaves the `StructureFile` keyword in the MDU

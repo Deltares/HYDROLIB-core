@@ -163,8 +163,10 @@ class ExternalForcingConverter:
         )
         self._mdu_parser = mdu_parser
 
-        # loaded on first use by `update()` (converted to `[Spatial]` blocks) or by the source/sink conversion
-        self._inifield_converter = InifieldToSpatialConverter(mdu_parser=mdu_parser)
+        # the inifield file of the MDU, if any; `update()` converts it to `[Spatial]` blocks
+        self._inifield_model = InifieldToSpatialConverter.read_model(mdu_parser)
+        # `update()` removes the inifield entry from the MDU, so a second `update()` must not convert it again
+        self._inifield_converted = False
         # snapshot before `update()` appends converted old-ext blocks, see `_new_ext_tracer_quantities`
         self._pre_existing_new_ext_tracers = self._read_new_ext_tracer_quantities()
 
@@ -322,7 +324,7 @@ class ExternalForcingConverter:
                 at call site to inspect the updated models.
         """
         self._log_conversion_details()
-        self.legacy_files = self._inifield_converter.prepend_to(self.ext_model)
+        self._convert_inifield_blocks()
         num_quantities = len(self.extold_model.forcing)
 
         type_field_map = self._type_field_map()
@@ -441,6 +443,41 @@ class ExternalForcingConverter:
         """
         return self._pre_existing_new_ext_tracers
 
+    def _inifield_tracer_quantities(self) -> list[str]:
+        """Collect the quantity names of the inifield blocks, for the source/sink conversion.
+
+        Returns:
+            list[str]: Quantity names of the inifield blocks in the order of the file; empty when the MDU
+                references no inifield file.
+        """
+        blocks = (
+            self._inifield_model.blocks_in_file_order() if self._inifield_model else []
+        )
+        return [block.quantity for block in blocks]
+
+    def _convert_inifield_blocks(self) -> None:
+        """Convert the `[Initial]` and `[Parameter]` blocks of the inifield file to `[Spatial]` blocks.
+
+        The blocks are put behind the `[Spatial]` blocks already in the new external forcings file and in
+        front of the blocks converted from the old external forcings file, which the loop in `update()` appends
+        afterwards. D-Flow FM reads the inifield file after the new external forcings file and before the old
+        one (`unstruc_model.f90` adds `IniFieldFile` to the end of the list of new-style files).
+
+        Notes:
+            - Does nothing when the MDU has no inifield file.
+            - A second call does nothing.
+        """
+        if self._inifield_model is not None and not self._inifield_converted:
+            converter = InifieldToSpatialConverter(
+                mdu_parser=self.mdu_parser, root_dir=self.root_dir
+            )
+            blocks = converter.convert_model(
+                self._inifield_model, self.ext_model.filepath
+            )
+            self.ext_model.spatial = list(self.ext_model.spatial) + blocks
+            self.legacy_files = converter.legacy_files
+            self._inifield_converted = True
+
     def _convert_forcing(
         self, forcing
     ) -> Boundary | Lateral | Meteo | SourceSink | MassBalanceArea:
@@ -466,7 +503,7 @@ class ExternalForcingConverter:
                 forcing,
                 self.extold_model.quantities,
                 new_ext_tracer_quantities=self._new_ext_tracer_quantities(),
-                inifield_tracer_quantities=self._inifield_converter.tracer_quantities(),
+                inifield_tracer_quantities=self._inifield_tracer_quantities(),
             )
         elif isinstance(converter_class, BoundaryConditionConverter):
             new_quantity_block = converter_class.convert(forcing)
@@ -640,7 +677,7 @@ class ExternalForcingConverter:
             remove_old_ext_file=remove_old_ext_file,
         )
 
-        if self._inifield_converter.converted:
+        if self._inifield_converted:
             self.mdu_parser.remove_inifield_file()
 
         if len(self.mba_model.massbalancearea) > 0:

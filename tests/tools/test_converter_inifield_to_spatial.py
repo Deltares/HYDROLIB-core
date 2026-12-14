@@ -1,5 +1,6 @@
 import warnings
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -32,7 +33,7 @@ class TestKeywordMapping:
             locationType="2d",
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("friction.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("friction.xyz"))
 
         assert isinstance(result, Spatial)
         assert result.quantity == "frictionCoefficient"
@@ -47,10 +48,10 @@ class TestKeywordMapping:
             quantity="waterlevelbnd", dataFile="a.xyz", dataFileType="sample"
         )
 
-        from_initial = InifieldToSpatialConverter().convert(
+        from_initial = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(
             _initial(**kwargs), Path("a.xyz")
         )
-        from_parameter = InifieldToSpatialConverter().convert(
+        from_parameter = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(
             _parameter(**kwargs), Path("a.xyz")
         )
 
@@ -64,7 +65,7 @@ class TestKeywordMapping:
             quantity="q", dataFile="a.xyz", dataFileType="sample", operand=old
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("a.xyz"))
 
         assert result.operand == new
 
@@ -77,7 +78,7 @@ class TestKeywordMapping:
             extrapolationMethod=old,
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("a.xyz"))
 
         assert result.extrapolationallowed is new
 
@@ -93,7 +94,7 @@ class TestKeywordMapping:
             averagingPercentile=10.0,
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("a.xyz"))
 
         assert result.averagingtype == "mean"
         assert result.averagingrelsize == 1.5
@@ -109,7 +110,7 @@ class TestKeywordMapping:
             tracerDecayTime=3.0,
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("a.xyz"))
 
         assert result.tracerfallvelocity == 0.5
         assert result.tracerdecaytime == 3.0
@@ -117,7 +118,7 @@ class TestKeywordMapping:
     def test_keywords_not_set_in_source_stay_unset(self):
         block = _parameter(quantity="q", dataFile="a.xyz", dataFileType="sample")
 
-        result = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("a.xyz"))
 
         assert result.model_fields_set == {"quantity", "datafile", "datafiletype"}
 
@@ -132,7 +133,7 @@ class TestPolygonWithValue:
             value=0.023,
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("region.pol"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("region.pol"))
 
         assert result.datavalue == 0.023
         assert result.interpolationmethod == "constant"
@@ -145,7 +146,7 @@ class TestPolygonWithValue:
             quantity="q", dataFile="region.pol", dataFileType="polygon", value=1.0
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("region.pol"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("region.pol"))
 
         assert result.interpolationmethod == "constant"
 
@@ -159,7 +160,7 @@ class TestPolygonWithValue:
             value=2.0,
         )
 
-        result = InifieldToSpatialConverter().convert(block, Path("region.pol"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("region.pol"))
 
         assert result.operand == "multiply"
 
@@ -170,7 +171,7 @@ class TestPolygonWithValue:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            InifieldToSpatialConverter().convert(block, Path("region.pol"))
+            InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("region.pol"))
 
     def test_initialvertical_polygon_keeps_data_file(self):
         block = _initial(
@@ -182,7 +183,7 @@ class TestPolygonWithValue:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            result = InifieldToSpatialConverter().convert(block, Path("profile.pol"))
+            result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("profile.pol"))
 
         assert result.datafiletype == "polygon"
         assert isinstance(result.datafile, DiskOnlyFileModel)
@@ -192,7 +193,7 @@ class TestPolygonWithValue:
 
 
 class TestVerticalProfileValue:
-    def test_value_on_a_vertical_profile_polygon_is_dropped_with_a_warning(self):
+    def test_value_on_a_vertical_profile_polygon_is_not_written(self):
         block = _initial(
             quantity="initialverticalsalinityprofile",
             dataFile="profile.pol",
@@ -201,8 +202,9 @@ class TestVerticalProfileValue:
             value=3.0,
         )
 
-        with pytest.warns(UserWarning, match="value.*initialverticalsalinityprofile"):
-            result = InifieldToSpatialConverter().convert(block, Path("profile.pol"))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("profile.pol"))
 
         assert result.datavalue is None
 
@@ -216,43 +218,13 @@ class TestVerticalProfileValue:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
-            InifieldToSpatialConverter().convert(block, Path("profile.pol"))
+            InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("profile.pol"))
 
 
 class TestDataFilePath:
     def test_converted_path_replaces_the_source_path(self):
         block = _parameter(quantity="q", dataFile="a.xyz", dataFileType="sample")
 
-        result = InifieldToSpatialConverter().convert(block, Path("sub/a.xyz"))
+        result = InifieldToSpatialConverter(mdu_parser=MagicMock()).convert(block, Path("sub/a.xyz"))
 
         assert result.datafile.filepath == Path("sub/a.xyz")
-
-
-class TestUnconvertedValueWarning:
-    def test_the_warning_does_not_name_a_polygon_for_other_file_types(self):
-        block = InitialField(
-            quantity="salinity", dataFile="s.xyz", dataFileType="sample", value=1.0
-        )
-
-        with pytest.warns(UserWarning) as record:
-            InifieldToSpatialConverter().convert(block, Path("s.xyz"))
-
-        message = str(record[0].message)
-        assert "dataFileType=polygon" not in message, message
-
-
-class TestWithoutMduParser:
-    def test_a_block_converts_without_a_parser(self):
-        block = InitialField(quantity="salinity", dataFile="s.xyz", dataFileType="sample")
-
-        spatial = InifieldToSpatialConverter().convert(block, Path("s.xyz"))
-
-        assert spatial.quantity == "salinity"
-
-    def test_the_file_conversion_needs_a_parser(self):
-        with pytest.raises(ValueError, match="needs an MDUParser"):
-            InifieldToSpatialConverter().convert_file(Path("new.ext"))
-
-    def test_the_tracer_quantities_need_a_parser(self):
-        with pytest.raises(ValueError, match="needs an MDUParser"):
-            InifieldToSpatialConverter().tracer_quantities()

@@ -2,51 +2,19 @@ import warnings
 import os
 from typing import Any
 from pathlib import Path
-from pydantic import ValidationError
-from hydrolib.core.dflowfm.ext.models import ExtModel, Spatial
+from hydrolib.core.dflowfm.ext.models import Spatial
 from hydrolib.core.dflowfm.inifield.models import AbstractSpatialField, IniFieldModel, DataFileType, InterpolationMethod
 from hydrolib.tools.extforce_convert.mdu_parser import INIFIELD_FILE_LINE
 from hydrolib.tools.extforce_convert.mdu_parser import MDUParser
-from hydrolib.tools.extforce_convert.converters.converters import SpatialConverter
+from hydrolib.tools.extforce_convert.converters.converters import BaseConverter, SpatialConverter
+from hydrolib.core.base.file_manager import PathOrStr
 from hydrolib.core.base.models import DiskOnlyFileModel
 
 __all__ = [
     "InifieldToSpatialConverter",
-    "InifieldError",
 ]
 
-class InifieldError(Exception):
-    """The inifield file of the MDU could not be read, so it cannot be converted.
-
-    Raised by `ExternalForcingConverter` when the inifield file exists but `IniFieldModel` cannot parse it. The
-    message names the file.
-
-    Examples:
-        - Read the message of the error:
-            ```python
-            >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldError
-            >>> error = InifieldError("The inifield file 'inifield.ini' could not be read")
-            >>> str(error)
-            "The inifield file 'inifield.ini' could not be read"
-
-            ```
-        - Catch it like any other exception:
-            ```python
-            >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldError
-            >>> try:
-            ...     raise InifieldError("The inifield file 'a.ini' could not be read")
-            ... except InifieldError as error:
-            ...     print(error)
-            The inifield file 'a.ini' could not be read
-
-            ```
-
-    See Also:
-        InifieldToSpatialConverter: Converts the blocks of an inifield file that could be read.
-    """
-
-
-class InifieldToSpatialConverter:
+class InifieldToSpatialConverter(BaseConverter):
     """Convert an inifield `[Initial]` / `[Parameter]` block to a `[Spatial]` block.
 
     The inifield file is deprecated: its blocks move to the `[Spatial]` blocks of the new external forcings
@@ -62,50 +30,6 @@ class InifieldToSpatialConverter:
     - A polygon block without a `value` (e.g. `initialverticalsalinityprofile`) keeps `dataFile` and
       `dataFileType=polygon`.
     - The legacy single-character `operand` values were already parsed into their word form on read.
-
-    Examples:
-        - Convert a gridded block; only the keywords set in the inifield are written:
-            ```python
-            >>> from pathlib import Path
-            >>> from hydrolib.core.dflowfm.inifield.models import ParameterField
-            >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldToSpatialConverter
-            >>> block = ParameterField(
-            ...     quantity="frictionCoefficient",
-            ...     dataFile="friction.xyz",
-            ...     dataFileType="sample",
-            ...     interpolationMethod="triangulation",
-            ...     operand="+",
-            ... )
-            >>> spatial = InifieldToSpatialConverter().convert(block, Path("friction.xyz"))
-            >>> spatial.quantity, spatial.datafile.filepath.name
-            ('frictionCoefficient', 'friction.xyz')
-            >>> print(spatial.operand)
-            add
-            >>> sorted(spatial.model_fields_set)
-            ['datafile', 'datafiletype', 'interpolationmethod', 'operand', 'quantity']
-
-            ```
-        - Convert a polygon with a value to the `dataValue` form:
-            ```python
-            >>> from pathlib import Path
-            >>> from hydrolib.core.dflowfm.inifield.models import InitialField
-            >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldToSpatialConverter
-            >>> block = InitialField(
-            ...     quantity="waterlevel",
-            ...     dataFile="region.pol",
-            ...     dataFileType="polygon",
-            ...     interpolationMethod="constant",
-            ...     value=1.5,
-            ... )
-            >>> spatial = InifieldToSpatialConverter().convert(block, Path("region.pol"))
-            >>> spatial.datavalue, spatial.targetmaskfile.filepath.name
-            (1.5, 'region.pol')
-            >>> print(spatial.interpolationmethod)
-            constant
-            >>> print(spatial.datafile)
-            None
-
-            ```
 
     See Also:
         SpatialConverter: Converts the quantities of the old external forcings file to `[Spatial]` blocks.
@@ -126,166 +50,67 @@ class InifieldToSpatialConverter:
         "tracerdecaytime": "tracerdecaytime",
     }
 
-    def __init__(self, mdu_parser: MDUParser | None = None):
+    def __init__(self, *, mdu_parser: MDUParser, root_dir: PathOrStr | None = None):
         """Initialize the converter.
 
         Args:
-            mdu_parser (MDUParser, optional):
-                Parser of the MDU file that references the inifield file. Only needed to convert the whole
-                inifield file (`convert_file`, `tracer_quantities`); converting a single block with `convert`
-                does not need it.
+            mdu_parser (MDUParser):
+                Parser of the MDU file that references the inifield file.
+            root_dir (PathOrStr, optional):
+                Root directory of the model. Defaults to None.
 
         Attributes:
-            unconverted_quantities (list[str]): Quantities of the converted blocks whose `value` has no
-                counterpart in the `[Spatial]` block and was therefore dropped.
             legacy_files (list[Path]): The inifield file, once it is converted and may be removed with the
                 legacy files; empty otherwise.
         """
-        self.mdu_parser = mdu_parser
-        self.unconverted_quantities: list[str] = []
-        self.legacy_files: list[Path] = []
-        self._model: IniFieldModel | None = None
-        self._loaded = False
-        self._converted = False
-        self._blocks: list[Spatial] = []
+        super().__init__(mdu_parser=mdu_parser, root_dir=root_dir)
 
-    @property
-    def converted(self) -> bool:
-        """Whether the inifield file was found and converted by `convert_file`."""
-        return self._converted
+    def convert_model(self, model: IniFieldModel, ext_path: Path) -> list[Spatial]:
+        """Convert all blocks of an inifield model to `[Spatial]` blocks, in the order of the file.
 
-    @property
-    def model(self) -> IniFieldModel | None:
-        """The inifield model of the MDU, loaded on first use and cached.
-
-        Returns:
-            IniFieldModel | None: The model, or None when the MDU references no inifield file on disk.
-
-        Raises:
-            InifieldError: If the inifield file exists but cannot be read.
-            ValueError: If the converter has no `mdu_parser`.
-        """
-        if not self._loaded:
-            self._model = self._load_model()
-            self._loaded = True
-        return self._model
-
-    def tracer_quantities(self) -> list[str]:
-        """Collect the quantity names of the `[Initial]` and `[Parameter]` blocks of the inifield file.
-
-        All quantities are returned, not only the tracer ones: the source/sink converter keeps the
-        tracer / sediment-fraction ones by prefix.
-
-        Returns:
-            list[str]: Quantity names of the inifield blocks in the order of the file; empty when the MDU
-                references no inifield file.
-        """
-        model = self.model
-        blocks = model.blocks_in_file_order() if model else []
-        return [block.quantity for block in blocks]
-
-    def convert_file(self, ext_path: Path) -> list[Spatial]:
-        """Convert all blocks of the inifield file to `[Spatial]` blocks, in the order of the file.
-
-        The caller puts the blocks **in front of** the `[Spatial]` blocks of the new external forcings file.
         After the call `legacy_files` holds the inifield file, unless it is outside the MDU directory, a
-        symbolic link, or has a `value` that could not be converted; a warning says so then.
+        symbolic link; a warning says so then.
 
         Args:
+            model (IniFieldModel): The inifield model, as read by `read_model`.
             ext_path (Path): The new external forcings file the blocks are written to; data file paths are
                 made relative to it when the MDU has `pathsRelativeToParent`.
 
         Returns:
-            list[Spatial]: The converted blocks; empty when the MDU has no inifield file or it was converted
-                before.
-
-        Raises:
-            InifieldError: If the inifield file exists but cannot be read.
-            ValueError: If the converter has no `mdu_parser`.
+            list[Spatial]: The converted blocks, in the order of the inifield file.
         """
-        model = self.model
-        blocks: list[Spatial] = []
-        if model is not None and not self._converted:
-            blocks = [
-                self.convert(block, self._data_path(block, model, ext_path))
-                for block in model.blocks_in_file_order()
-            ]
-            self._blocks = blocks
-            self._converted = True
-            problem = self._legacy_file_problem(Path(model.filepath))
-            if self.unconverted_quantities:
-                warnings.warn(
-                    f"The inifield file '{model.filepath}' is not removed when the legacy files are cleaned: "
-                    f"the value of {', '.join(self.unconverted_quantities)} was not converted.",
-                    UserWarning,
-                    stacklevel=4,
-                )
-            elif problem is not None:
-                warnings.warn(
-                    f"The inifield file '{model.filepath}' is {problem}, so it is not removed when the legacy "
-                    "files are cleaned.",
-                    UserWarning,
-                    stacklevel=4,
-                )
-            else:
-                self.legacy_files = [Path(model.filepath)]
+        blocks = [
+            self.convert(block, self._data_path(block, model, ext_path))
+            for block in model.blocks_in_file_order()
+        ]
+        problem = self._legacy_file_problem(Path(model.filepath))
+        if problem is not None:
+            warnings.warn(
+                f"The inifield file '{model.filepath}' is {problem}, so it is not removed when the legacy "
+                "files are cleaned.",
+                UserWarning,
+                stacklevel=3,
+            )
+        else:
+            self.legacy_files = [Path(model.filepath)]
         return blocks
 
-    def prepend_to(self, ext_model: ExtModel) -> list[Path]:
-        """Convert the inifield file and put its blocks in front of the `[Spatial]` blocks of `ext_model`.
-
-        The blocks go **in front of** the `[Spatial]` blocks already in the new external forcings file, which
-        are in front of the blocks converted from the old external forcings file.
+    @staticmethod
+    def read_model(mdu_parser: MDUParser) -> IniFieldModel | None:
+        """Read the inifield file referenced by the MDU, if it exists on disk.
 
         Args:
-            ext_model (ExtModel): The new external forcings model; its `spatial` list is extended in place.
+            mdu_parser (MDUParser): Parser of the MDU file.
 
         Returns:
-            list[Path]: The inifield files that may be removed with the legacy files; empty when the MDU has no
-                inifield file, when it cannot be removed, or when it was converted by an earlier call.
-
-        Raises:
-            InifieldError: If the inifield file exists but cannot be read.
-            ValueError: If the converter has no `mdu_parser`.
+            IniFieldModel | None: The model, or None when the MDU references no inifield file on disk.
         """
-        was_converted = self._converted
-        blocks = self.convert_file(ext_model.filepath)
-        if self._converted and not was_converted:
-            ext_model.spatial = blocks + list(ext_model.spatial)
-        return [] if was_converted else list(self.legacy_files)
-
-    def _load_model(self) -> IniFieldModel | None:
-        """Load the inifield file referenced by the MDU, if it exists on disk."""
-        if self.mdu_parser is None:
-            raise ValueError("Converting an inifield file needs an MDUParser.")
         model = None
-        if self.mdu_parser.has_inifield_file():
-            inifield_path = self.mdu_parser.get_inifield_file(None)
+        if mdu_parser.has_inifield_file():
+            inifield_path = mdu_parser.get_inifield_file(None)
             if inifield_path is not None and Path(inifield_path).is_file():
-                try:
-                    model = IniFieldModel(filepath=inifield_path, recurse=False)
-                    self._check_has_sections(Path(inifield_path))
-                except (ValidationError, ValueError, TypeError) as error:
-                    raise InifieldError(
-                        f"The inifield file '{inifield_path}' could not be read, so it cannot be converted "
-                        f"to [Spatial] blocks: {error}"
-                    ) from error
+                model = IniFieldModel(filepath=inifield_path, recurse=False)
         return model
-
-    @staticmethod
-    def _check_has_sections(inifield_path: Path) -> None:
-        """Raise a `ValueError` when a non-empty inifield file has no `[section]` header.
-
-        The ini parser reads such a file as an empty one, so it would be converted to nothing and then
-        removed.
-        """
-        lines = [
-            line.strip()
-            for line in inifield_path.read_text(errors="replace").splitlines()
-            if line.strip() and not line.strip().startswith("#")
-        ]
-        if lines and not any(line.startswith("[") for line in lines):
-            raise ValueError("the file has content but no [section] header")
 
     def _data_path(
             self, block: AbstractSpatialField, model: IniFieldModel, ext_path: Path
@@ -297,7 +122,7 @@ class InifieldToSpatialConverter:
         the MDU and stay as they are.
         """
         path = block.datafile.filepath
-        if path is not None and not path.is_absolute() and self.mdu_parser.is_relative_to_parent:
+        if path is not None and not path.is_absolute() and self._mdu_parser.is_relative_to_parent:
             absolute = (model.filepath.parent / path).resolve()
             try:
                 path = Path(os.path.relpath(absolute, ext_path.parent.resolve()))
@@ -317,8 +142,8 @@ class InifieldToSpatialConverter:
         Returns:
             str | None: The reason, or None when the file may be removed.
         """
-        mdu_dir = Path(os.path.abspath(self.mdu_parser.mdu_path.parent))
-        as_written = mdu_dir / self.mdu_parser.get_keyword(INIFIELD_FILE_LINE)
+        mdu_dir = Path(os.path.abspath(self._mdu_parser.mdu_path.parent))
+        as_written = mdu_dir / self._mdu_parser.get_keyword(INIFIELD_FILE_LINE)
         written = Path(os.path.abspath(as_written))
         inside = written.is_relative_to(mdu_dir) and inifield_path.resolve().is_relative_to(
             mdu_dir.resolve()
@@ -359,42 +184,6 @@ class InifieldToSpatialConverter:
 
         Raises:
             SpatialError: If the converted keywords do not form a valid `Spatial` block.
-
-        Warns:
-            UserWarning: If a polygon block of an `initialvertical*` quantity has a `value`, which a `[Spatial]`
-                block with `dataFile` cannot hold.
-
-        Examples:
-            - Convert the extrapolation setting and the operand:
-                ```python
-                >>> from pathlib import Path
-                >>> from hydrolib.core.dflowfm.inifield.models import ParameterField
-                >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldToSpatialConverter
-                >>> block = ParameterField(
-                ...     quantity="frictionCoefficient",
-                ...     dataFile="a.xyz",
-                ...     dataFileType="sample",
-                ...     operand="*",
-                ...     extrapolationMethod=True,
-                ... )
-                >>> spatial = InifieldToSpatialConverter().convert(block, Path("a.xyz"))
-                >>> print(spatial.operand)
-                multiply
-                >>> spatial.extrapolationallowed
-                True
-
-                ```
-            - Write another data file path than the one in the inifield:
-                ```python
-                >>> from pathlib import Path
-                >>> from hydrolib.core.dflowfm.inifield.models import InitialField
-                >>> from hydrolib.tools.extforce_convert.converters.inifield import InifieldToSpatialConverter
-                >>> block = InitialField(quantity="salinity", dataFile="s.xyz", dataFileType="sample")
-                >>> spatial = InifieldToSpatialConverter().convert(block, Path("../sub/s.xyz"))
-                >>> spatial.datafile.filepath.as_posix()
-                '../sub/s.xyz'
-
-                ```
         """
         data: dict[str, Any] = {"quantity": block.quantity}
 
@@ -409,13 +198,5 @@ class InifieldToSpatialConverter:
             data["interpolationmethod"] = InterpolationMethod.constant
         else:
             data["datafile"] = DiskOnlyFileModel(new_data_path)
-            if block.value is not None:
-                self.unconverted_quantities.append(block.quantity)
-                warnings.warn(
-                    f"The 'value' ({block.value}) of the {block.quantity} block is not converted: a [Spatial] "
-                    "block with a dataFile has no keyword for it.",
-                    UserWarning,
-                    stacklevel=2,
-                )
 
         return SpatialConverter._create_spatial_block(data)

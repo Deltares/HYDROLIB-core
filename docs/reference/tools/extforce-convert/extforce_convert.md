@@ -162,7 +162,6 @@ Public methods
   - Exceptions:
     - `NotImplementedError` if a converted block’s type is unknown to `_type_field_map`.
     - `ValueError` from `_convert_forcing` if required MDU data is missing for certain converters.
-    - `InifieldError` if the inifield file exists but cannot be parsed; the message names the file.
 
 - `save(self, backup: bool = True, recursive: bool = True) -> None`
   - Purpose: Persist the new/updated models to disk and the updated MDU file.

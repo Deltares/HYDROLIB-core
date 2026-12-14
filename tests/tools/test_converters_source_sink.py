@@ -15,7 +15,6 @@ from hydrolib.core.dflowfm.extold.models import (
 )
 from hydrolib.tools.extforce_convert.converters import converters as converters_module
 from hydrolib.tools.extforce_convert.converters import (
-    InifieldError,
     SourceSinkConverter,
     TimQuantityNamesBuilder,
 )
@@ -1757,61 +1756,6 @@ class TestConvertSourceSinkWithSubstanceFile:
         assert first_value["sourcesink_tracerX"] == 10.0
         assert first_value["sourcesink_tracerA"] == 11.0
 
-    def test_invalid_inifield_fails_the_conversion(self, tmp_path: Path):
-        """The inifield file is converted to `[Spatial]` blocks, so an invalid one fails the conversion.
-
-        The old ext file here has no source/sink, and the inifield file the MDU references is invalid
-        (unknown `dataFileType`). The inifield file is the input of the conversion, so the error must surface
-        instead of the file being left behind, still referenced from the MDU.
-        """
-        model_dir = tmp_path / "invalid_inifield"
-        model_dir.mkdir()
-
-        (model_dir / "x_init.xyz").write_text("0.0 0.0 1.0\n")
-        (model_dir / "bad_inifield.ini").write_text(
-            "[General]\n"
-            "fileVersion = 2.00\n"
-            "fileType = iniField\n"
-            "\n"
-            "[Initial]\n"
-            "quantity = initialtracerX\n"
-            "dataFile = x_init.xyz\n"
-            "dataFileType = notatype\n"
-            "interpolationMethod = triangulation\n"
-        )
-        (model_dir / "old.ext").write_text(
-            "QUANTITY     =initialtracerX\n"
-            "FILENAME     =x_init.xyz\n"
-            "FILETYPE     =7\n"
-            "METHOD       =5\n"
-            "OPERAND      =O\n"
-        )
-        (model_dir / "model.mdu").write_text(
-            "[General]\n"
-            "Program                             = D-Flow FM\n"
-            "FileVersion                         = 1.09\n"
-            "\n"
-            "[physics]\n"
-            "Salinity                            = 0\n"
-            "Temperature                         = 0\n"
-            "\n"
-            "[time]\n"
-            "RefDate                             = 20160101\n"
-            "\n"
-            "[geometry]\n"
-            "IniFieldFile                        = bad_inifield.ini\n"
-            "\n"
-            "[external forcing]\n"
-            "ExtForceFile                        = old.ext\n"
-        )
-
-        converter = ExternalForcingConverter.from_mdu(
-            model_dir / "model.mdu", debug=True
-        )
-
-        with pytest.raises(InifieldError, match="bad_inifield.ini"):
-            converter.update()
-
 
 def write_tracer_model(
     model_dir: Path,
@@ -1872,7 +1816,7 @@ class TestExternalForcingConverterTracerQuantities:
 
         converter = ExternalForcingConverter.from_mdu(mdu, debug=True)
 
-        assert converter._inifield_converter.tracer_quantities() == [
+        assert converter._inifield_tracer_quantities() == [
             "frictionCoefficient",
             "initialtracerB",
             "initialtracerA",
@@ -1885,7 +1829,7 @@ class TestExternalForcingConverterTracerQuantities:
 
         converter = ExternalForcingConverter.from_mdu(mdu, debug=True)
 
-        assert converter._inifield_converter.tracer_quantities() == []
+        assert converter._inifield_tracer_quantities() == []
 
     def test_inifield_quantities_empty_when_inifield_file_is_missing_on_disk(
         self, tmp_path: Path
@@ -1894,7 +1838,7 @@ class TestExternalForcingConverterTracerQuantities:
 
         converter = ExternalForcingConverter.from_mdu(mdu, debug=True)
 
-        assert converter._inifield_converter.tracer_quantities() == []
+        assert converter._inifield_tracer_quantities() == []
 
     def test_new_ext_quantities_list_boundaries_before_spatial(self, tmp_path: Path):
         """The kernel registers the new ext boundaries first, then the spatial fields, each in file order."""
