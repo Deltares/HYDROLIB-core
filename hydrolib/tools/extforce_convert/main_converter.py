@@ -23,6 +23,7 @@ from hydrolib.core.dflowfm.ext.models import (
     Spatial,
 )
 from hydrolib.core.dflowfm.extold.models import ExtOldModel
+from hydrolib.core.dflowfm.inifield.models import IniFieldModel
 from hydrolib.core.dflowfm.mba.models import (
     MassBalanceArea,
     MassBalanceAreaGeneral,
@@ -164,7 +165,7 @@ class ExternalForcingConverter:
         self._mdu_parser = mdu_parser
 
         # the inifield file of the MDU, if any; `update()` converts it to `[Spatial]` blocks
-        self._inifield_model = InifieldToSpatialConverter.read_model(mdu_parser)
+        self._inifield_model = self._read_inifield_file()
         # `update()` removes the inifield entry from the MDU, so a second `update()` must not convert it again
         self._inifield_converted = False
         # snapshot before `update()` appends converted old-ext blocks, see `_new_ext_tracer_quantities`
@@ -296,6 +297,19 @@ class ExternalForcingConverter:
         ext_old_model = ExtOldModel(ext_old_file, path_style=path_style)
 
         return ext_old_model
+
+    def _read_inifield_file(self) -> IniFieldModel | None:
+        """Read the inifield file referenced by the MDU.
+
+        Returns:
+            IniFieldModel | None: The model, or None when the MDU references no inifield file on disk.
+        """
+        model = None
+        if self.mdu_parser.has_inifield_file():
+            path = self.mdu_parser.get_inifield_file(None)
+            if path is not None and Path(path).is_file():
+                model = IniFieldModel(filepath=path)
+        return model
 
     def _type_field_map(self) -> dict[type, tuple[Any, str]]:
         return {

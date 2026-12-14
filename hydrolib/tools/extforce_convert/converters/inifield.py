@@ -73,7 +73,7 @@ class InifieldToSpatialConverter(BaseConverter):
         symbolic link; a warning says so then.
 
         Args:
-            model (IniFieldModel): The inifield model, as read by `read_model`.
+            model (IniFieldModel): The inifield model referenced by the MDU.
             ext_path (Path): The new external forcings file the blocks are written to; data file paths are
                 made relative to it when the MDU has `pathsRelativeToParent`.
 
@@ -99,23 +99,6 @@ class InifieldToSpatialConverter(BaseConverter):
         else:
             self.legacy_files = [Path(model.filepath)]
         return blocks
-
-    @staticmethod
-    def read_model(mdu_parser: MDUParser) -> IniFieldModel | None:
-        """Read the inifield file referenced by the MDU, if it exists on disk.
-
-        Args:
-            mdu_parser (MDUParser): Parser of the MDU file.
-
-        Returns:
-            IniFieldModel | None: The model, or None when the MDU references no inifield file on disk.
-        """
-        model = None
-        if mdu_parser.has_inifield_file():
-            inifield_path = mdu_parser.get_inifield_file(None)
-            if inifield_path is not None and Path(inifield_path).is_file():
-                model = IniFieldModel(filepath=inifield_path, recurse=False)
-        return model
 
     def _source_path(self, block: AbstractSpatialField, model: IniFieldModel) -> Path:
         """Locate the data file of an inifield block on disk."""
