@@ -447,12 +447,11 @@ class ExternalForcingConverter:
         """Collect the quantity names of the inifield blocks, for the source/sink conversion.
 
         Returns:
-            list[str]: Quantity names of the inifield blocks in the order of the file; empty when the MDU
-                references no inifield file.
+            list[str]: Quantity names of the `[Initial]` blocks, then of the `[Parameter]` blocks; empty when
+                the MDU references no inifield file.
         """
-        blocks = (
-            self._inifield_model.blocks_in_file_order() if self._inifield_model else []
-        )
+        model = self._inifield_model
+        blocks = [*model.initial, *model.parameter] if model else []
         return [block.quantity for block in blocks]
 
     def _convert_inifield_blocks(self) -> None:

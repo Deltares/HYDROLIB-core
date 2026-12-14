@@ -142,17 +142,18 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
     """One model that has every case of the inifield conversion.
 
     The test bench model `c040_thacker1d_standard` is copied and extended with the files above, so the
-    MDU has an inifield file (5 blocks), a new ext file (1 block) and an old ext file (1 block).
+    MDU has an inifield file (5 blocks), a new ext file (1 block) and an old ext file (1 block). The
+    `[Initial]` blocks of the inifield file are converted first, then the `[Parameter]` blocks.
 
     Expected `[Spatial]` blocks in the new ext file, in this order (D-Flow FM reads new ext, inifield, old ext):
 
         0  windspeedfactor                  from the new ext file, stays first
-        1  frictionCoefficient              inifield block 1: keywords copied, operand override
-        2  initialwaterlevel                inifield block 2: extrapolationAllowed = False
-        3  initialwaterlevel                inifield block 3: polygon + value -> targetMaskFile, dataValue 1.5,
+        1  initialwaterlevel                inifield block 2: extrapolationAllowed = False
+        2  initialwaterlevel                inifield block 3: polygon + value -> targetMaskFile, dataValue 1.5,
                                             interpolationMethod constant, operand add
-        4  initialverticalsalinityprofile   inifield block 4: keeps dataFile and dataFileType polygon, no
+        3  initialverticalsalinityprofile   inifield block 4: keeps dataFile and dataFileType polygon, no
                                             dataValue
+        4  frictionCoefficient              inifield block 1: keywords copied, operand override
         5  frictionCoefficient              inifield block 5: operand multiply, extrapolationAllowed = True
         6  initialtracerdTR1                from the old ext file, comes last
 
@@ -179,15 +180,15 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
     spatial = ExtModel(filepath=model / "iniwaterlevel-new.ext", recurse=False).spatial
     assert [b.quantity for b in spatial] == [
         "windspeedfactor",
-        "frictionCoefficient",
         "initialwaterlevel",
         "initialwaterlevel",
         "initialverticalsalinityprofile",
         "frictionCoefficient",
+        "frictionCoefficient",
         "initialtracerdTR1",
     ]
 
-    gridded_a, gridded_extrapolation_off, polygon_value, vertical, gridded_c = spatial[1:6]
+    gridded_extrapolation_off, polygon_value, vertical, gridded_a, gridded_c = spatial[1:6]
     assert gridded_a.datafile.filepath.name == "friction_a.xyz"
     assert gridded_a.operand == "override"
     assert gridded_extrapolation_off.datafile.filepath.name == "iniwatk.xyz"

@@ -66,7 +66,7 @@ class InifieldToSpatialConverter(BaseConverter):
         super().__init__(mdu_parser=mdu_parser, root_dir=root_dir)
 
     def convert_model(self, model: IniFieldModel, ext_path: Path) -> list[Spatial]:
-        """Convert all blocks of an inifield model to `[Spatial]` blocks, in the order of the file.
+        """Convert all blocks of an inifield model to `[Spatial]` blocks.
 
         After the call `legacy_files` holds the inifield file, unless it is outside the MDU directory, a
         symbolic link; a warning says so then.
@@ -77,11 +77,11 @@ class InifieldToSpatialConverter(BaseConverter):
                 made relative to it when the MDU has `pathsRelativeToParent`.
 
         Returns:
-            list[Spatial]: The converted blocks, in the order of the inifield file.
+            list[Spatial]: The converted blocks: the `[Initial]` blocks first, then the `[Parameter]` blocks.
         """
         blocks = [
             self.convert(block, self._data_path(block, model, ext_path))
-            for block in model.blocks_in_file_order()
+            for block in [*model.initial, *model.parameter]
         ]
         problem = self._legacy_file_problem(Path(model.filepath))
         if problem is not None:

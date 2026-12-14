@@ -156,21 +156,15 @@ class TestInifieldOnly:
 
         blocks = _spatial_blocks(converter.ext_model.filepath)
         assert [b.quantity for b in blocks] == [
-            "frictionCoefficient",
             "waterlevel",
             "frictionCoefficient",
+            "frictionCoefficient",
         ]
-
-    def test_file_order_of_initial_and_parameter_blocks_is_kept(self, tmp_path):
-        converter = _convert(_write_model(tmp_path))
-
-        blocks = _spatial_blocks(converter.ext_model.filepath)
-        assert [b.operand for b in blocks] == ["override", "override", "multiply"]
 
     def test_polygon_value_block_uses_data_value(self, tmp_path):
         converter = _convert(_write_model(tmp_path))
 
-        water_level = _spatial_blocks(converter.ext_model.filepath)[1]
+        water_level = _spatial_blocks(converter.ext_model.filepath)[0]
         assert water_level.datavalue == 1.5
         assert water_level.targetmaskfile.filepath == Path("region.pol")
 
@@ -203,8 +197,8 @@ class TestInifieldWithOldAndNewExt:
 
         blocks = _spatial_blocks(converter.ext_model.filepath)
         assert [b.quantity for b in blocks] == [
-            "frictionCoefficient",
             "waterlevel",
+            "frictionCoefficient",
             "frictionCoefficient",
             "initialtracerdTR1",
         ]
@@ -215,8 +209,8 @@ class TestInifieldWithOldAndNewExt:
         blocks = _spatial_blocks(converter.ext_model.filepath)
         assert [b.quantity for b in blocks] == [
             "windspeedfactor",
-            "frictionCoefficient",
             "waterlevel",
+            "frictionCoefficient",
             "frictionCoefficient",
         ]
 
@@ -228,8 +222,8 @@ class TestInifieldWithOldAndNewExt:
         ]
         assert quantities == [
             "windspeedfactor",
-            "frictionCoefficient",
             "waterlevel",
+            "frictionCoefficient",
             "frictionCoefficient",
             "initialtracerdTR1",
         ]
@@ -437,31 +431,3 @@ class TestInifieldOutsideMduDirectory:
         converter.clean()
 
         assert (model_dir / "sub" / "inifield.ini").is_file()
-
-
-MIXED_TRACERS = """\
-[General]
-fileVersion = 2.00
-fileType = iniField
-
-[Parameter]
-quantity = initialtracerB
-dataFile = b.xyz
-dataFileType = sample
-
-[Initial]
-quantity = initialtracerA
-dataFile = a.xyz
-dataFileType = sample
-"""
-
-
-class TestInifieldTracerQuantities:
-    def test_quantities_follow_the_order_of_the_file(self, tmp_path):
-        mdu = _write_model(tmp_path, inifield_text=MIXED_TRACERS)
-        converter = ExternalForcingConverter.from_mdu(mdu)
-
-        assert converter._inifield_tracer_quantities() == [
-            "initialtracerB",
-            "initialtracerA",
-        ]
