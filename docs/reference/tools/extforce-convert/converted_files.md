@@ -256,6 +256,13 @@ Mapped to `[spatial]` (new external forcings):
 - A uniform time series (`FILETYPE=1`, a `.tim` file) is converted to a `.bc` file: the block gets
   `dataFileType = bcAscii`, `dataFile` points to a `.bc` file with the same path and stem as the `.tim`, and the `.tim`
   is recorded in `converter.legacy_files`. The `.tim` must have a single data column and the MDU `RefDate` is required.
+- Uniform wind magnitude and nautical direction (`QUANTITY=windxy`, `FILETYPE=2`) become a `bcAscii`
+  file with a `global` forcing and `windxy:magnitude,direction` vector. The input values and MDU
+  reference date are preserved, and the original file is recorded in `converter.legacy_files`.
+- The time unit of a `.bc` file converted from a `.tim`, `.wnd` or `.tem` is built from the MDU `RefDate`. The MDU
+  `Tzone` is appended as an offset (e.g. `+01:00`, or `+00:00` for UTC), because those files hold times in the model
+  time zone and the kernel reads a time unit without an offset as UTC. This also applies to boundary, source/sink and lateral
+  forcings.
 - `windspeedfactor` and `solarradiationfactor` are always written with `operand = multiply`, whatever `OPERAND` says.
 - Extrapolation options:
   - `EXTRAPOLATIONMETHOD`/`EXTRAPOLATION_METHOD` (int/flag) → `extrapolationAllowed` (boolean)
@@ -346,8 +353,8 @@ Old names are matched case-insensitively; the new names are written verbatim, si
 that exact casing.
 
 ##### FILETYPE mapping (legacy → new)
-- 1 → `uniform`
-- 2 → `unimagdir`
+- 1 → `uniform` (converted to `bcAscii` for uniform time series)
+- 2 → `unimagdir` (converted to `bcAscii`, from a `.wnd` or `.tim` file)
 - 4 → `arcinfo`
 - 5 → `spiderweb`
 - 6 → `curvigrid`

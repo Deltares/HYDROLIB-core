@@ -6,7 +6,11 @@ from unittest.mock import MagicMock
 
 from hydrolib.core.base.models import DiskOnlyFileModel
 from hydrolib.core.dflowfm import Operand
-from hydrolib.core.dflowfm.bc.models import ForcingModel, TimeInterpolation
+from hydrolib.core.dflowfm.bc.models import (
+    ForcingModel,
+    TimeInterpolation,
+    VectorQuantityUnitPairs,
+)
 from hydrolib.core.dflowfm.ext.models import ExtModel, Spatial, SpatialError, TargetLayer
 
 from hydrolib.core.dflowfm.extold.models import (
@@ -490,6 +494,77 @@ class TestSpatialUniformTimToBc:
             block.datafile.forcing[0].timeinterpolation == TimeInterpolation.linear
         )
 
+    def test_unimagdir_wnd_converts_to_vector_bc(
+        self, tmp_path: Path, mdu_parser_mock: MagicMock
+    ):
+        wnd_file = tmp_path / "wind.wnd"
+        wnd_file.write_text("0.0 5.0 270.0\n60.0 6.0 280.0\n")
+        forcing = ExtOldForcing(
+            quantity="windxy",
+            filename=wnd_file,
+            filetype=2,
+            method=0,
+            operand="O",
+        )
+
+        converter = SpatialConverter(mdu_parser=mdu_parser_mock, root_dir=tmp_path)
+        block = converter.convert(forcing, wnd_file)
+
+        assert isinstance(block, Spatial)
+        assert block.quantity == "windxy"
+        assert block.datafiletype == DataFileType.bcascii
+        assert isinstance(block.datafile, ForcingModel)
+        assert block.datafile.filepath == wnd_file.with_suffix(".bc")
+        assert len(block.datafile.forcing) == 1
+
+        forcing_block = block.datafile.forcing[0]
+        assert forcing_block.name == "global"
+        assert forcing_block.timeinterpolation == TimeInterpolation.block_from
+        assert forcing_block.quantityunitpair[0].quantity == "time"
+        vector = forcing_block.quantityunitpair[1]
+        assert isinstance(vector, VectorQuantityUnitPairs)
+        assert vector.vectorname == "windxy"
+        assert vector.elementname == ["magnitude", "direction"]
+        assert [(pair.quantity, pair.unit) for pair in vector.quantityunitpair] == [
+            ("magnitude", "m s-1"),
+            ("direction", "degree"),
+        ]
+        assert forcing_block.datablock == [
+            [0.0, 5.0, 270.0],
+            [60.0, 6.0, 280.0],
+        ]
+        assert wnd_file in converter.legacy_files
+
+    @pytest.mark.parametrize(
+        "content, n_columns",
+        [
+            ("0.0 5.0\n60.0 6.0\n", 1),
+            ("0.0 5.0 270.0 1.0\n60.0 6.0 280.0 1.0\n", 3),
+        ],
+    )
+    def test_unimagdir_wnd_with_wrong_column_count_raises(
+        self,
+        tmp_path: Path,
+        mdu_parser_mock: MagicMock,
+        content: str,
+        n_columns: int,
+    ):
+        wnd_file = tmp_path / "wind.wnd"
+        wnd_file.write_text(content)
+        forcing = ExtOldForcing(
+            quantity="windxy",
+            filename=wnd_file,
+            filetype=2,
+            method=0,
+            operand="O",
+        )
+        converter = SpatialConverter(mdu_parser=mdu_parser_mock, root_dir=tmp_path)
+
+        with pytest.raises(
+            SpatialError, match=f"two data columns, but .* has {n_columns}"
+        ):
+            converter.convert(forcing, wnd_file)
+
     def test_multi_column_tim_raises_clear_error(
         self, tmp_path: Path, mdu_parser_mock: MagicMock
     ):
@@ -602,7 +677,7 @@ class TestSpatialUniformTimToBcE2E:
             "time",
             "waqfunctionTemp",
         ]
-        assert forcing_block.quantityunitpair[0].unit == "MINUTES SINCE 2001-01-01 00:00:00"
+        assert forcing_block.quantityunitpair[0].unit == "MINUTES SINCE 2001-01-01 00:00:00 +00:00"
         assert forcing_block.datablock == [[0.0, 1.0], [100.0, 2.0]]
 
         assert isinstance(structure_model, DiskOnlyFileModel)

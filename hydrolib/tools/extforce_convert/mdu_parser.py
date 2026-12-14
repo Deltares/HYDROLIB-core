@@ -1014,7 +1014,7 @@ class MDUParser:
         mdu_time = IgnoreUnknownKeyWordClass(Time, **time_data)
         mdu_physics = IgnoreUnknownKeyWordClass(Physics, **physics_data)
 
-        ref_time = get_ref_time(mdu_time.refdate)
+        ref_time = get_ref_time(mdu_time.refdate, tzone=mdu_time.tzone)
         temperature_and_salinity_info = {
             "file_path": self.mdu_path,
             "refdate": ref_time,
@@ -1316,7 +1316,22 @@ def save_mdu_file(content: List[str], output_path: PathOrStr) -> None:
         f.writelines(content)
 
 
-def get_ref_time(input_date: str, date_format: str = "%Y%m%d"):
-    """Convert a date string to a datetime object."""
+def get_ref_time(input_date: str, date_format: str = "%Y%m%d", tzone: float = 0.0):
+    """Build the time unit of the converted `.bc` files from the MDU reference date.
+
+    The legacy time series files (`.tim`, `.wnd`, `.tem`) hold times in the model time zone, while the
+    kernel reads a `.bc` time unit without an offset as UTC. `Tzone` is therefore always appended as
+    an offset (`+00:00` for UTC), so the converted times keep their meaning.
+
+    Args:
+        input_date (str): The reference date.
+        date_format (str, optional): The format of `input_date`. Defaults to "%Y%m%d".
+        tzone (float, optional): The MDU `Tzone`, in hours relative to UTC. Defaults to 0.0.
+
+    Returns:
+        str: The time unit, e.g. `MINUTES SINCE 2016-01-01 00:00:00 +01:00`.
+    """
     date_object = datetime.strptime(f"{input_date}", date_format)
-    return f"MINUTES SINCE {date_object}"
+    hours, minutes = divmod(round(abs(tzone) * 60), 60)
+    sign = "-" if tzone < 0 else "+"
+    return f"MINUTES SINCE {date_object} {sign}{hours:02d}:{minutes:02d}"
