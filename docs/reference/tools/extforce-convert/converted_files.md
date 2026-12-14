@@ -354,7 +354,7 @@ that exact casing.
 
 ##### FILETYPE mapping (legacy → new)
 - 1 → `uniform` (converted to `bcAscii` for uniform time series)
-- 2 → `unimagdir` (converted to `bcAscii` for `windxy` inside `.wnd` files)
+- 2 → `unimagdir` (converted to `bcAscii`, from a `.wnd` or `.tim` file)
 - 4 → `arcinfo`
 - 5 → `spiderweb`
 - 6 → `curvigrid`

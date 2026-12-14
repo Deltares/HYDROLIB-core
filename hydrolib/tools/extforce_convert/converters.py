@@ -318,11 +318,11 @@ class SpatialConverter(BaseConverter):
             mdu_parser (MDUParser):
                 Parser for the FM model. Only needed to convert a uniform time
                 series (`.tim`, FILETYPE=1) or wind magnitude/direction
-                (`.wnd`, FILETYPE=2) data file to a `.bc` file, which
+                (`.wnd` or `.tim`, FILETYPE=2) data file to a `.bc` file, which
                 requires the reference time the parser exposes. Defaults to None.
             root_dir (PathOrStr, optional):
                 Root directory used to resolve data file paths for uniform time-series
-                (`.tim`) and wind magnitude/direction (`.wnd`) conversions to `.bc`.
+                (`.tim`) and wind magnitude/direction (`.wnd` or `.tim`) conversions to `.bc`.
                 Defaults to None.
         """
         super().__init__(mdu_parser=mdu_parser, root_dir=root_dir)
@@ -344,7 +344,7 @@ class SpatialConverter(BaseConverter):
         `dataFileType=bcAscii` (`.bc`) per the D-Flow FM User Manual. The `.tim` is
         converted to a `ForcingModel` attached to the block as its `dataFile`, so a
         recursive save writes the `.bc` alongside the external forcings file.
-        Uniform wind magnitude/direction (`.wnd`, FILETYPE=2) is similarly
+        Uniform wind magnitude/direction (`.wnd` or `.tim`, FILETYPE=2) is similarly
         converted to a vector `.bc` without changing the input values.
 
         Args:
@@ -368,9 +368,7 @@ class SpatialConverter(BaseConverter):
 
         if data.get("datafiletype") == DataFileType.uniform:
             data = self._uniform_tim_to_bc(forcing, data, new_forcing_path)
-        elif (
-            data.get("datafiletype") == DataFileType.unimagdir
-        ):
+        elif data.get("datafiletype") == DataFileType.unimagdir:
             data = self._unimagdir_to_bc(forcing, data, new_forcing_path)
 
         return self._create_spatial_block(data)
@@ -395,7 +393,7 @@ class SpatialConverter(BaseConverter):
         tim_model = TimModel(filepath=tim_path)
         if not tim_model.timeseries:
             raise SpatialError(
-                f"Invalid TIM input: '{tim_path}' contains no data rows. "
+                f"Invalid time series input: '{tim_path}' contains no data rows. "
                 f"Encountered for QUANTITY={forcing.quantity}."
             )
         return tim_model, tim_path
@@ -479,7 +477,7 @@ class SpatialConverter(BaseConverter):
     def _unimagdir_to_bc(
         self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
     ) -> dict[str, Any]:
-        """Convert legacy FILETYPE=2 uniform wind data from a `.wnd` file to a vector BC.
+        """Convert legacy FILETYPE=2 uniform wind data (`.wnd` or `.tim`) to a vector BC.
 
         The input time series contains two data columns: wind magnitude (m s-1) and
         direction (degree).
@@ -2012,11 +2010,12 @@ class ConverterFactory:
             root_dir (PathOrStr, optional): Root directory used to resolve the forcing
                 file paths, forwarded to every converter. The boundary condition and
                 source/sink converters read it, as does the spatial converter when it
-                converts a uniform `.tim` data file to `.bc`. Defaults to None.
+                converts a uniform time series (FILETYPE=1) or wind magnitude/direction
+                (FILETYPE=2) data file to `.bc`. Defaults to None.
             mdu_parser (MDUParser, optional): Parser for the FM model, forwarded to
                 the converters that need it. The `SourceSinkConverter` and
                 `BoundaryConditionConverter` use it, as does the `SpatialConverter`
-                when converting a uniform `.tim` data file to `.bc`. Defaults to None.
+                when converting a FILETYPE=1 or FILETYPE=2 data file to `.bc`. Defaults to None.
 
         Returns:
             BaseConverter: An instance of a specific BaseConverter subclass
