@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from hydrolib.core.dflowfm.bc.models import ForcingModel
 from hydrolib.core.dflowfm.ext.models import ExtModel
 from hydrolib.tools.extforce_convert.main_converter import ExternalForcingConverter
 
@@ -60,12 +61,13 @@ class TestInifieldThacker1dE2E:
         assert (model_copy / "iniwaterlevel-new.ext").is_file()
 
 
-# The inifield file of the combined test: five blocks, `[Parameter]` and `[Initial]` in turns.
+# The inifield file of the combined test: six blocks, `[Parameter]` and `[Initial]` in turns.
 #   1. [Parameter] a gridded block                                    -> keywords are copied
 #   2. [Initial]   a gridded block with extrapolationMethod = 0       -> extrapolationAllowed = False
 #   3. [Initial]   a polygon with a `value` and operand `+`           -> targetMaskFile + dataValue + constant
 #   4. [Initial]   a vertical profile polygon with a `value`          -> keeps dataFile, no dataValue
 #   5. [Parameter] a gridded block with operand `*` and extrapolation -> operand multiply, allowed = True
+#   6. [Parameter] a uniform time series (`.tim`)                    -> converted to a `.bc` file
 COMBINED_INIFIELD = """[General]
 fileVersion = 2.00
 fileType = iniField
@@ -104,6 +106,12 @@ dataFileType = sample
 interpolationMethod = triangulation
 operand = *
 extrapolationMethod = 1
+
+[Parameter]
+quantity = bedrockSurfaceElevation
+dataFile = subsupl.tim
+dataFileType = uniform
+interpolationMethod = linearSpaceTime
 """
 
 # The new ext file already has a block: it must stay in front of the inifield blocks.
@@ -142,7 +150,7 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
     """One model that has every case of the inifield conversion.
 
     The test bench model `c040_thacker1d_standard` is copied and extended with the files above, so the
-    MDU has an inifield file (5 blocks), a new ext file (1 block) and an old ext file (1 block). The
+    MDU has an inifield file (6 blocks), a new ext file (1 block) and an old ext file (1 block). The
     `[Initial]` blocks of the inifield file are converted first, then the `[Parameter]` blocks.
 
     Expected `[Spatial]` blocks in the new ext file, in this order (D-Flow FM reads new ext, inifield, old ext):
@@ -155,7 +163,8 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
                                             dataValue
         4  frictionCoefficient              inifield block 1: keywords copied, operand override
         5  frictionCoefficient              inifield block 5: operand multiply, extrapolationAllowed = True
-        6  initialtracerdTR1                from the old ext file, comes last
+        6  bedrockSurfaceElevation          inifield block 6: the `.tim` becomes a `.bc` file, dataFileType bcAscii
+        7  initialtracerdTR1                from the old ext file, comes last
 
     Afterwards: the MDU has no `IniFieldFile`, and `clean()` removes the inifield file.
     """
@@ -165,6 +174,7 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
     (model / "iniwaterlevel-new.ext").write_text(COMBINED_NEW_EXT)
     (model / "old.ext").write_text(COMBINED_OLD_EXT)
     (model / "tracer.pol").write_text(TRACER_POLYGON)
+    (model / "subsupl.tim").write_text("0.0 1.0\n60.0 2.0\n")
     mdu = model / "planar1d.mdu"
     mdu.write_text(
         mdu.read_text().replace(
@@ -185,6 +195,7 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
         "initialverticalsalinityprofile",
         "frictionCoefficient",
         "frictionCoefficient",
+        "bedrockSurfaceElevation",
         "initialtracerdTR1",
     ]
 
@@ -204,6 +215,13 @@ def test_thacker1d_with_all_three_sources_and_the_edge_cases(
     assert gridded_c.datafile.filepath.name == "friction_c.xyz"
     assert gridded_c.operand == "multiply"
     assert gridded_c.extrapolationallowed is True
+
+    time_series = spatial[6]
+    assert time_series.datafiletype == "bcAscii"
+    bc = ForcingModel(filepath=model / "subsupl.bc")
+    assert [forcing.name for forcing in bc.forcing] == ["global"]
+    assert bc.forcing[0].datablock == [[0.0, 1.0], [60.0, 2.0]]
+    assert not (model / "subsupl.tim").exists()
 
     mdu_text = mdu.read_text().lower()
     assert "inifieldfile" not in mdu_text

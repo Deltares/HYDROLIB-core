@@ -148,6 +148,7 @@ them even when the MDU has no old `ExtForceFile`.
 | `operand` (`O`, `A`, `+`, `*`, `X`, `N`) | `operand` (`override`, `overrideIfMissing`, `add`, `multiply`, `maximum`, `minimum`) |
 | `extrapolationMethod` | `extrapolationAllowed` |
 | `dataFile` (a polygon) + `dataFileType = polygon` + `value` | `targetMaskFile` + `dataValue` + `interpolationMethod = constant` |
+| `dataFile` (a `.tim`) + `dataFileType = uniform` (deprecated) | `dataFile` (a `.bc`, written by the converter) + `dataFileType = bcAscii` |
 
 Only the keywords set in the inifield are written. A polygon without a `value` (the `initialvertical*` quantities)
 keeps `dataFile` and `dataFileType = polygon`.

@@ -392,28 +392,36 @@ class SpatialConverter(BaseConverter):
 
         Shared by the single-column spatial conversion and the combined-quantity split.
         """
-        tim_path = resolve_relative_to_root(forcing.filename.filepath, self.root_dir)
+        return self._read_tim_file(forcing.filename.filepath, forcing.quantity)
+
+    def _read_tim_file(self, data_file: Path, quantity: str) -> tuple[TimModel, Path]:
+        """Resolve a `.tim` path against the root directory and read it."""
+        tim_path = resolve_relative_to_root(data_file, self.root_dir)
         tim_model = TimModel(filepath=tim_path)
         if not tim_model.timeseries:
             raise SpatialError(
                 f"Invalid time series input: '{tim_path}' contains no data rows. "
-                f"Encountered for QUANTITY={forcing.quantity}."
+                f"Encountered for QUANTITY={quantity}."
             )
         return tim_model, tim_path
 
     def _tim_to_bc_converter(
-        self, tim_model: TimModel, forcing: ExtOldForcing, units: list[str], context: str
+        self,
+        tim_model: TimModel,
+        time_interpolation: TimeInterpolation,
+        units: list[str],
+        context: str,
     ) -> TimToForcingConverter:
         """Build the `TimToForcingConverter` shared by the uniform `.tim` -> `.bc` paths.
 
-        It carries the reference time, the old `METHOD`-derived time interpolation, and the
-        single `BC_LOCATION_NAME` block name the kernel matches on.
+        It carries the reference time, the time interpolation, and the single
+        `BC_LOCATION_NAME` block name the kernel matches on.
         """
         time_unit = self._require_reference_date(context)
         converter = TimToForcingConverter(
             tim_model=tim_model,
             time_unit=time_unit,
-            time_interpolation=TimeInterpolation.from_old_method(forcing.method),
+            time_interpolation=time_interpolation,
             units=units,
             user_defined_names=[self.BC_LOCATION_NAME],
         )
@@ -453,29 +461,62 @@ class SpatialConverter(BaseConverter):
         Raises:
             ValueError: If no valid MDU `refdate` is available.
         """
-        quantity = data["quantity"]
-        tim_model, tim_path = self._read_tim(forcing)
-        # A FILETYPE=1 uniform time series carries a single scalar column for the one
-        # spatial quantity (unlike a source/sink .tim, whose columns are different
-        # quantities). More than one data column has no mapping to a single [Spatial]
-        # block, so fail clearly rather than emit ambiguous forcings.
+        data["datafile"] = self.uniform_series_to_bc(
+            forcing.filename.filepath,
+            data["quantity"],
+            TimeInterpolation.from_old_method(forcing.method),
+            new_forcing_path,
+        )
+        data["datafiletype"] = DataFileType.bcascii
+        return data
+
+    def uniform_series_to_bc(
+        self,
+        data_file: Path,
+        quantity: str,
+        time_interpolation: TimeInterpolation,
+        new_forcing_path: Path,
+    ) -> ForcingModel:
+        """Convert the uniform `.tim` time series of one quantity to a `.bc` `ForcingModel`.
+
+        The `.tim` is registered as a legacy file to remove.
+
+        Args:
+            data_file (Path): The `.tim` file, absolute or relative to the root directory.
+            quantity (str): The quantity of the time series.
+            time_interpolation (TimeInterpolation): Time interpolation of the `.bc` block.
+            new_forcing_path (Path): The data file path in the new model; the `.bc` gets the
+                same path with the suffix `.bc`.
+
+        Returns:
+            ForcingModel: The `.bc` model to use as the `dataFile` of a `[Spatial]` block.
+
+        Raises:
+            SpatialError: If the `.tim` has no data rows or more than one data column.
+            ValueError: If no valid MDU `refdate` is available.
+        """
+        tim_model, tim_path = self._read_tim_file(data_file, quantity)
+        # A uniform time series carries a single scalar column for the one spatial quantity
+        # (unlike a source/sink .tim, whose columns are different quantities). More than one
+        # data column has no mapping to a single [Spatial] block, so fail clearly rather than
+        # emit ambiguous forcings.
         n_columns = len(tim_model.timeseries[0].data)
         if n_columns != 1:
             raise SpatialError(
                 f"A uniform time series (FILETYPE=1) spatial quantity must have a single "
                 f"data column, but '{tim_path}' has {n_columns}. Encountered for "
-                f"QUANTITY={forcing.quantity}."
+                f"QUANTITY={quantity}."
             )
         tim_model.quantities_names = [quantity]
         converter = self._tim_to_bc_converter(
-            tim_model, forcing, tim_model.get_units(), "Spatial uniform TIM conversion"
+            tim_model,
+            time_interpolation,
+            tim_model.get_units(),
+            "Spatial uniform TIM conversion",
         )
         forcing_model = self._bc_forcing_model(converter.convert(), new_forcing_path)
-
-        data["datafile"] = forcing_model
-        data["datafiletype"] = DataFileType.bcascii
         self.legacy_files = tim_path
-        return data
+        return forcing_model
 
     def _unimagdir_to_bc(
         self, forcing: ExtOldForcing, data: dict[str, Any], new_forcing_path: Path
@@ -497,7 +538,7 @@ class SpatialConverter(BaseConverter):
         tim_model.quantities_names = list(component_units)
         converter = self._tim_to_bc_converter(
             tim_model,
-            forcing,
+            TimeInterpolation.from_old_method(forcing.method),
             list(component_units.values()),
             "Spatial wind magnitude/direction conversion",
         )
@@ -610,7 +651,7 @@ class CombinedQuantityConverter(SpatialConverter):
         """
         converter = self._tim_to_bc_converter(
             tim_model,
-            forcing,
+            TimeInterpolation.from_old_method(forcing.method),
             list(component_units.values()),
             "Combined quantity uniform TIM conversion",
         )

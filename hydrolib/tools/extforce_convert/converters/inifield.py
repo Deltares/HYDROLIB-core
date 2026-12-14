@@ -2,12 +2,13 @@ import warnings
 import os
 from typing import Any
 from pathlib import Path
+from hydrolib.core.dflowfm.bc.models import TimeInterpolation
 from hydrolib.core.dflowfm.ext.models import Spatial
 from hydrolib.core.dflowfm.inifield.models import AbstractSpatialField, IniFieldModel, DataFileType, InterpolationMethod
 from hydrolib.tools.extforce_convert.mdu_parser import INIFIELD_FILE_LINE
 from hydrolib.tools.extforce_convert.mdu_parser import MDUParser
 from hydrolib.tools.extforce_convert.converters.converters import BaseConverter, SpatialConverter
-from hydrolib.core.base.file_manager import PathOrStr
+from hydrolib.core.base.file_manager import PathOrStr, resolve_relative_to_root
 from hydrolib.core.base.models import DiskOnlyFileModel
 
 __all__ = [
@@ -68,7 +69,7 @@ class InifieldToSpatialConverter(BaseConverter):
     def convert_model(self, model: IniFieldModel, ext_path: Path) -> list[Spatial]:
         """Convert all blocks of an inifield model to `[Spatial]` blocks.
 
-        After the call `legacy_files` holds the inifield file, unless it is outside the MDU directory, a
+        After the call `legacy_files` holds the `.tim` files converted to `.bc` and the inifield file, unless it is outside the MDU directory, a
         symbolic link; a warning says so then.
 
         Args:
@@ -80,7 +81,11 @@ class InifieldToSpatialConverter(BaseConverter):
             list[Spatial]: The converted blocks: the `[Initial]` blocks first, then the `[Parameter]` blocks.
         """
         blocks = [
-            self.convert(block, self._data_path(block, model, ext_path))
+            self.convert(
+                block,
+                self._data_path(block, model, ext_path),
+                self._source_path(block, model),
+            )
             for block in [*model.initial, *model.parameter]
         ]
         problem = self._legacy_file_problem(Path(model.filepath))
@@ -111,6 +116,15 @@ class InifieldToSpatialConverter(BaseConverter):
             if inifield_path is not None and Path(inifield_path).is_file():
                 model = IniFieldModel(filepath=inifield_path, recurse=False)
         return model
+
+    def _source_path(self, block: AbstractSpatialField, model: IniFieldModel) -> Path:
+        """Locate the data file of an inifield block on disk."""
+        base = (
+            model.filepath.parent
+            if self._mdu_parser.is_relative_to_parent
+            else self.root_dir
+        )
+        return resolve_relative_to_root(block.datafile.filepath, base)
 
     def _data_path(
             self, block: AbstractSpatialField, model: IniFieldModel, ext_path: Path
@@ -170,7 +184,12 @@ class InifieldToSpatialConverter(BaseConverter):
                 and not block.quantity.lower().startswith("initialvertical")
         )
 
-    def convert(self, block: AbstractSpatialField, new_data_path: Path) -> Spatial:
+    def convert(
+        self,
+        block: AbstractSpatialField,
+        new_data_path: Path,
+        source_path: Path | None = None,
+    ) -> Spatial:
         """Convert an inifield block to a `Spatial` block.
 
         Args:
@@ -178,9 +197,13 @@ class InifieldToSpatialConverter(BaseConverter):
                 The `[Initial]` or `[Parameter]` block of an inifield file.
             new_data_path (Path):
                 The path of the data file (or polygon) as it must be written in the new external forcings file.
+            source_path (Path, optional):
+                Where the data file is on disk. Only read for a `uniform` block, whose `.tim` is converted
+                to `.bc`. Defaults to None: the path of the block, relative to the root directory.
 
         Returns:
-            Spatial: The equivalent `[Spatial]` block.
+            Spatial: The equivalent `[Spatial]` block. A `uniform` (`.tim`) data file, which is deprecated,
+                becomes a `bcAscii` (`.bc`) one.
 
         Raises:
             SpatialError: If the converted keywords do not form a valid `Spatial` block.
@@ -196,6 +219,16 @@ class InifieldToSpatialConverter(BaseConverter):
             data["targetmaskfile"] = DiskOnlyFileModel(new_data_path)
             data["datavalue"] = block.value
             data["interpolationmethod"] = InterpolationMethod.constant
+        elif block.datafiletype == DataFileType.uniform:
+            converter = SpatialConverter(mdu_parser=self._mdu_parser, root_dir=self.root_dir)
+            data["datafile"] = converter.uniform_series_to_bc(
+                source_path or block.datafile.filepath,
+                block.quantity,
+                TimeInterpolation.linear,
+                new_data_path,
+            )
+            data["datafiletype"] = DataFileType.bcascii
+            self.legacy_files = converter.legacy_files
         else:
             data["datafile"] = DiskOnlyFileModel(new_data_path)
 
