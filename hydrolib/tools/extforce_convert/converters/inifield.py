@@ -82,9 +82,9 @@ class InifieldToSpatialConverter(BaseConverter):
         """
         blocks = [
             self.convert(
-                block,
-                self._data_path(block, model, ext_path),
-                self._source_path(block, model),
+                block=block,
+                new_data_path=self._data_path(block, model, ext_path),
+                source_path=self._source_path(block, model),
             )
             for block in [*model.initial, *model.parameter]
         ]
@@ -110,12 +110,12 @@ class InifieldToSpatialConverter(BaseConverter):
         return resolve_relative_to_root(block.datafile.filepath, base)
 
     def _data_path(
-            self, block: AbstractSpatialField, model: IniFieldModel, ext_path: Path
+        self, block: AbstractSpatialField, model: IniFieldModel, ext_path: Path
     ) -> Path:
         """Resolve the data file path of an inifield block for the new external forcings file.
 
         With the MDU setting `pathsRelativeToParent` a relative path is relative to the file it is written
-        in, so it is re-expressed relative to the new external forcings file. Otherwise paths are relative to
+        in, so it is re-expressed relative to the new external forcings file. Otherwise, paths are relative to
         the MDU and stay as they are.
         """
         path = block.datafile.filepath
