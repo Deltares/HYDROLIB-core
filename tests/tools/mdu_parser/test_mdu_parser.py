@@ -1,3 +1,4 @@
+import re
 import types
 from copy import deepcopy
 from pathlib import Path
@@ -97,6 +98,23 @@ def test_get_ref_time():
     result = get_ref_time("01-02-2022", date_format="%d-%m-%Y")
     assert "MINUTES SINCE" in result
     assert "2022-02-01" in result
+
+
+@pytest.mark.parametrize(
+    "tzone, expected_offset",
+    [
+        (0.0, " +00:00"),
+        (1.0, " +01:00"),
+        (-3.5, " -03:30"),
+        (-0.5, " -00:30"),
+        (5.75, " +05:45"),
+    ],
+)
+def test_get_ref_time_time_zone(tzone: float, expected_offset: str):
+    """The time zone is always appended as an offset, also when it is UTC."""
+    result = get_ref_time("20220101", tzone=tzone)
+
+    assert result == f"MINUTES SINCE 2022-01-01 00:00:00{expected_offset}"
 
 
 class TestMduParser:
@@ -294,6 +312,20 @@ class TestMduParser:
             "NetFile = test.nc\n",
         ]
         assert MDUParser.has_inifield_file(parser) is False
+
+    def test_get_temperature_salinity_data_includes_time_zone(self, tmp_path: Path):
+        """The MDU `Tzone` ends up in the reference time used for the `.bc` files."""
+        content = Path(self.file_path).read_text()
+        content, count = re.subn(
+            r"(?m)^\[time\][^\n]*\n", "\\g<0>Tzone = 1.0\n", content
+        )
+        assert count == 1
+        mdu_path = tmp_path / "tzone.mdu"
+        mdu_path.write_text(content)
+
+        data = MDUParser(mdu_path).get_temperature_salinity_data()
+
+        assert data["refdate"].endswith(" 00:00:00 +01:00")
 
     def test_get_temperature_salinity_data(self):
         """Test the get_temperature_salinity_data method."""

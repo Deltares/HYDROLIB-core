@@ -203,6 +203,9 @@ class INIBasedModel(ListFieldDelimiter, BaseModel, ABC):
         Filters out None values and sets the model header. The None values are kept when
         validating an attribute assignment (`info.field_name` is set), because the
         remaining validators expect every field to still be present on the model.
+        Also discards any comments provided during initialization (including
+        those parsed from a file), so that the default comments defined in the
+        ``Comments`` class are used for serialization by default.
 
         Args:
             values (dict): Dictionary of field values.
@@ -223,8 +226,10 @@ class INIBasedModel(ListFieldDelimiter, BaseModel, ABC):
                 for k in dropkeys:
                     values.pop(k)
 
-            if "_header" in values:
-                values["_header"] = cls._header
+        if "_header" in values:
+            values["_header"] = cls._header
+        if "comments" in values:
+            values["comments"] = cls.Comments()
 
         return values
 

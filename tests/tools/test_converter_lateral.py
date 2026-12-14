@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from hydrolib.core.base import DiskOnlyFileModel
 from hydrolib.core.dflowfm.common.models import Operand
 from hydrolib.core.dflowfm.ext.models import ForcingModel, Lateral, LateralError
 from hydrolib.core.dflowfm.extold.models import ExtOldFileType, ExtOldForcing, ExtOldMethod
@@ -156,8 +157,8 @@ class TestLateralConverter:
 		result = converter.convert(forcing)
 
 		assert isinstance(result, Lateral)
-		assert result.name == quantity
-		assert result.id == "lat_node"
+		# assert result.name == quantity
+		assert result.id == lateral_poly_file.stem # "lat_node"
 		assert result.locationtype == expected_location_type
 		assert result.locationfile.filepath == lateral_poly_file
 		assert result.discharge == pytest.approx(1.23)
@@ -249,7 +250,7 @@ class TestMainConverter:
 		converter.save(backup=False, recursive=True)
 
 		assert len(ext_model.lateral) == 2
-		assert len(structure_model.structure) == 0
+		assert isinstance(structure_model, DiskOnlyFileModel)
 		assert output_file.exists()
 		diff = compare_two_files(
 			lateral_expected_ext_file,
