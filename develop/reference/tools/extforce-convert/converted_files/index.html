@@ -4612,8 +4612,8 @@ You're not viewing the latest release version.
 <p>The <code>IniFieldFile</code> keyword is deprecated; its blocks belong in the new external forcings file. The converter converts
 them even when the MDU has no old <code>ExtForceFile</code>.</p>
 <ul>
-<li>The blocks are converted in the order they have in the inifield file (<code>[Initial]</code> and <code>[Parameter]</code> blocks
-  interleaved as written) and are put behind the <code>[spatial]</code> blocks that were already in the new external
+<li>The <code>[Initial]</code> blocks are converted first, then the <code>[Parameter]</code> blocks, each in the order of the inifield
+  file. They are put behind the <code>[spatial]</code> blocks that were already in the new external
   forcings file and in front of the blocks converted from the old external forcings file. That is the order in which
   D-Flow FM reads the sources (new ext, inifield, old ext), so blocks of the same quantity combine as before.</li>
 <li>The <code>IniFieldFile</code> entry is removed from the MDU file. The inifield file itself stays on disk, unless the legacy files
