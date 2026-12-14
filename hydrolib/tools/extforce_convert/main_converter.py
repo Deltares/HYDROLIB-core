@@ -338,11 +338,12 @@ class ExternalForcingConverter:
                 at call site to inspect the updated models.
         """
         self._log_conversion_details()
-        self._convert_inifield_blocks()
         num_quantities = len(self.extold_model.forcing)
 
-        type_field_map = self._type_field_map()
         forcing_files = ForcingFileRegistry(self.ext_model)
+        # added before the old-ext blocks, as the kernel reads the inifield file before the old file
+        for block in self._convert_inifield_blocks():
+            self._add_block(block, forcing_files, block.quantity)
 
         with tqdm(
             total=num_quantities, desc="Converting forcings", unit="forcing"
@@ -370,18 +371,7 @@ class ExternalForcingConverter:
                     else [new_quantity_block]
                 )
                 for block in new_blocks:
-                    model_field = type_field_map.get(type(block))
-
-                    if model_field is None:
-                        raise NotImplementedError(
-                            f"Unsupported model class {type(block)} for {forcing.quantity} in "
-                            f"{self.extold_model.filepath}."
-                        )
-
-                    forcing_files.share(block)
-
-                    model, attr = model_field
-                    setattr(model, attr, getattr(model, attr) + [block])
+                    self._add_block(block, forcing_files, forcing.quantity)
 
                 progress_bar.update(1)
 
@@ -397,6 +387,32 @@ class ExternalForcingConverter:
             self.extold_model.forcing = forcing
 
         return self.ext_model, self.structure_model
+
+    def _add_block(
+        self, block: Any, forcing_files: ForcingFileRegistry, quantity: str
+    ) -> None:
+        """Add a converted block to the model of its type.
+
+        Args:
+            block (Any): The converted block.
+            forcing_files (ForcingFileRegistry): Shares the `.bc` files of the converted blocks.
+            quantity (str): The quantity of the block it was converted from, for the error message.
+
+        Raises:
+            NotImplementedError: If no model holds blocks of this class.
+        """
+        model_field = self._type_field_map().get(type(block))
+
+        if model_field is None:
+            raise NotImplementedError(
+                f"Unsupported model class {type(block)} for {quantity} in "
+                f"{self.extold_model.filepath}."
+            )
+
+        forcing_files.share(block)
+
+        model, attr = model_field
+        setattr(model, attr, getattr(model, attr) + [block])
 
     def _resolve_forcing_path(self, forcing, ref_path: PathOrStr) -> Path:
         """Resolve the datafile path for an initial field or parameter block.
@@ -468,18 +484,19 @@ class ExternalForcingConverter:
         blocks = [*model.initial, *model.parameter] if model else []
         return [block.quantity for block in blocks]
 
-    def _convert_inifield_blocks(self) -> None:
+    def _convert_inifield_blocks(self) -> list[Spatial]:
         """Convert the `[Initial]` and `[Parameter]` blocks of the inifield file to `[Spatial]` blocks.
 
-        The blocks are put behind the `[Spatial]` blocks already in the new external forcings file and in
-        front of the blocks converted from the old external forcings file, which the loop in `update()` appends
-        afterwards. D-Flow FM reads the inifield file after the new external forcings file and before the old
-        one (`unstruc_model.f90` adds `IniFieldFile` to the end of the list of new-style files).
+        `update()` adds them behind the `[Spatial]` blocks already in the new external forcings file and in
+        front of the blocks converted from the old external forcings file. D-Flow FM reads the inifield file
+        after the new external forcings file and before the old one (`unstruc_model.f90` adds `IniFieldFile`
+        to the end of the list of new-style files).
 
-        Notes:
-            - Does nothing when the MDU has no inifield file.
-            - A second call does nothing.
+        Returns:
+            list[Spatial]: The converted blocks. Empty when the MDU has no inifield file, and on a second
+                call.
         """
+        blocks = []
         if self._inifield_model is not None and not self._inifield_converted:
             converter = InifieldToSpatialConverter(
                 mdu_parser=self.mdu_parser, root_dir=self.root_dir
@@ -487,9 +504,9 @@ class ExternalForcingConverter:
             blocks = converter.convert_model(
                 self._inifield_model, self.ext_model.filepath
             )
-            self.ext_model.spatial = list(self.ext_model.spatial) + blocks
             self.legacy_files = converter.legacy_files
             self._inifield_converted = True
+        return blocks
 
     def _convert_forcing(
         self, forcing

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from hydrolib.core.dflowfm.bc.models import ForcingModel
 from hydrolib.core.dflowfm.ext.models import ExtModel
 from hydrolib.tools.extforce_convert.main_converter import ExternalForcingConverter
 
@@ -327,6 +328,26 @@ class TestInifieldDataPath:
         monkeypatch.setattr("os.path.relpath", _relpath_on_other_drive)
 
         assert self._data_path(converter) == (tmp_path / "sub" / "a.xyz").resolve()
+
+
+class TestInifieldSharedTimFile:
+    """Two uniform blocks that use the same `.tim` write the same `.bc` file."""
+
+    def test_the_bc_file_keeps_both_quantities(self, tmp_path: Path):
+        quantities = ["bedrockSurfaceElevation", "frictionCoefficient"]
+        blocks = "\n".join(
+            f"[Parameter]\nquantity = {quantity}\ndataFile = same.tim\n"
+            "dataFileType = uniform\ninterpolationMethod = linearSpaceTime\n"
+            for quantity in quantities
+        )
+        (tmp_path / "same.tim").write_text("0.0 1.0\n60.0 2.0\n")
+        inifield = f"[General]\nfileVersion = 2.00\nfileType = iniField\n\n{blocks}"
+
+        _convert(_write_model(tmp_path, inifield_text=inifield))
+
+        bc = ForcingModel(filepath=tmp_path / "same.bc")
+        written = [forcing.quantityunitpair[1].quantity for forcing in bc.forcing]
+        assert written == quantities
 
 
 class TestRepeatedAndEmptyInifield:
