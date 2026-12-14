@@ -1,3 +1,41 @@
+## 1.7.0 (2026-12-14)
+
+### Feat
+
+- **extforce-convert**: convert .wnd wind to bc and keep time zone (#1325)
+- **extforce-convert**: support quantities the kernel now handles (#1312)
+- **converters**: add bilinear interpolation support for ArcInfo files (#1317)
+- **extforce-convert**: normalize legacy delta quantities and support recursive conversion (#1269)
+
+### Fix
+
+- **converters**: update structure model handling to use DiskOnlyFileModel (#1326)
+- **extforce-convert**: leave structure files untouched                                         
+                                                                                                 
+  Converting a model upgraded an unversioned structures.ini to the current                       
+  file version, which changes the model results. Matching them again needs                       
+  manual changes to both the MDU and the structure file.                                         
+                                                                                                 
+  - Hold the structure file as a DiskOnlyFileModel, so it is neither read                        
+    nor rewritten, and keep the StructureFile entry in the MDU as it is                          
+  - Remove the structure_model setter and the structure handling in                              
+    update() and save()                                                                          
+  - Drop the structure file from the verbose output                                              
+  - Update the converter docs, help text and docstrings                                          
+  - Add tests for the untouched structure file and for upgrading one                             
+    through StructureModel                                                                       
+                                                                                                 
+  To upgrade a structure file, load and save it with StructureModel.                             
+                                                                                                 
+  Fixes #1261
+- **polyfile**: infer z-values from column count, not file extension (#1305)
+- **ini**: reset keyword comments to defaults when reading models (#1115)
+- **structure**: support time-series forcing data in structure models (#1309)
+- **lateral**: correct discharge conversion id and name (#1298)
+
+
+- drop Python 3.10 to fix the soupsieve advisories (#1323)
+
 ## 1.6.1 (2026-11-02)
 
 ### Fix
