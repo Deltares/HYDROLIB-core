@@ -405,7 +405,7 @@ class TestMainConverter:
         # no other structures, lateral or meteo data
         assert len(ext_model.lateral) == 0
         assert len(ext_model.meteo) == 0
-        assert len(structure_model.structure) == 0
+        assert isinstance(structure_model, DiskOnlyFileModel)
         quantities = ext_model.boundary
         assert [
             str(quantities[i].locationfile.filepath) for i in range(num_quantities)
