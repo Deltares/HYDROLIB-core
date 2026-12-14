@@ -535,6 +535,36 @@ class TestSpatialUniformTimToBc:
         ]
         assert wnd_file in converter.legacy_files
 
+    @pytest.mark.parametrize(
+        "content, n_columns",
+        [
+            ("0.0 5.0\n60.0 6.0\n", 1),
+            ("0.0 5.0 270.0 1.0\n60.0 6.0 280.0 1.0\n", 3),
+        ],
+    )
+    def test_unimagdir_wnd_with_wrong_column_count_raises(
+        self,
+        tmp_path: Path,
+        mdu_parser_mock: MagicMock,
+        content: str,
+        n_columns: int,
+    ):
+        wnd_file = tmp_path / "wind.wnd"
+        wnd_file.write_text(content)
+        forcing = ExtOldForcing(
+            quantity="windxy",
+            filename=wnd_file,
+            filetype=2,
+            method=0,
+            operand="O",
+        )
+        converter = SpatialConverter(mdu_parser=mdu_parser_mock, root_dir=tmp_path)
+
+        with pytest.raises(
+            SpatialError, match=f"two data columns, but .* has {n_columns}"
+        ):
+            converter.convert(forcing, wnd_file)
+
     def test_multi_column_tim_raises_clear_error(
         self, tmp_path: Path, mdu_parser_mock: MagicMock
     ):
