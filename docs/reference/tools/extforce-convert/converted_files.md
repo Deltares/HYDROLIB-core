@@ -136,9 +136,7 @@ them even when the MDU has no old `ExtForceFile`.
   forcings file and in front of the blocks converted from the old external forcings file. That is the order in which
   D-Flow FM reads the sources (new ext, inifield, old ext), so blocks of the same quantity combine as before.
 - The `IniFieldFile` entry is removed from the MDU file. The inifield file itself stays on disk, unless the legacy files
-  are removed (`--remove-legacy-files` / `ExternalForcingConverter.clean()`); a file outside the MDU directory, or a
-  symbolic link, is never removed (it may be shared with other models) and the converter warns. A file inside the
-  MDU directory is removed even when another MDU in that folder also refers to it.
+  are removed (`--remove-legacy-files` / `ExternalForcingConverter.clean()`).
 - A data file path is kept as written; with `PathsRelativeToParent = 1` it is made relative to the new external
   forcings file.
 

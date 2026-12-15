@@ -1,4 +1,3 @@
-from functools import partialmethod
 from pathlib import Path
 
 import pytest
@@ -139,14 +138,6 @@ def _spatial_blocks(ext_path: Path) -> list:
 
 def _relpath_on_other_drive(*_args, **_kwargs):
     raise ValueError("path is on mount 'C:', start on mount 'D:'")
-
-
-_REAL_IS_SYMLINK = Path.is_symlink
-
-
-def _is_symlink_of(path: Path, linked: str) -> bool:
-    """Stand-in for `Path.is_symlink` that reports the path named `linked` as a link."""
-    return path.name == linked or _REAL_IS_SYMLINK(path)
 
 
 class TestInifieldOnly:
@@ -370,85 +361,3 @@ class TestRepeatedAndEmptyInifield:
 
         assert not converter.ext_model.filepath.exists()
         assert "extforcefilenew" not in mdu.read_text().lower()
-
-
-class TestInifieldOutsideMduDirectory:
-    """A shared inifield file outside the MDU directory is converted but never removed."""
-
-    def _converter(self, tmp_path: Path) -> tuple[ExternalForcingConverter, Path]:
-        model_dir = tmp_path / "model"
-        shared = tmp_path / "shared"
-        model_dir.mkdir()
-        shared.mkdir()
-        (shared / "inifield.ini").write_text(INIFIELD_TRACER)
-        mdu = model_dir / "model.mdu"
-        mdu.write_text(
-            MDU_TEMPLATE.format(
-                inifield="IniFieldFile = ../shared/inifield.ini\n", extforce=""
-            )
-        )
-        return ExternalForcingConverter.from_mdu(mdu), shared / "inifield.ini"
-
-    def test_clean_keeps_the_file_and_update_warns(self, tmp_path):
-        converter, inifield = self._converter(tmp_path)
-
-        with pytest.warns(UserWarning, match="outside the MDU directory"):
-            converter.update()
-        converter.save(backup=False)
-        converter.clean()
-
-        assert inifield.is_file()
-        assert [b.quantity for b in converter.ext_model.spatial] == ["initialtracerX"]
-
-    def test_clean_keeps_a_symbolic_link_to_the_inifield(self, tmp_path):
-        model_dir = tmp_path / "model"
-        model_dir.mkdir()
-        target = model_dir / "real-inifield.ini"
-        target.write_text(INIFIELD_TRACER)
-        try:
-            (model_dir / "inifield.ini").symlink_to(target)
-        except OSError:
-            pytest.skip("symbolic links are not permitted here")
-        mdu = model_dir / "model.mdu"
-        mdu.write_text(
-            MDU_TEMPLATE.format(inifield="IniFieldFile = inifield.ini\n", extforce="")
-        )
-        converter = ExternalForcingConverter.from_mdu(mdu)
-
-        with pytest.warns(UserWarning, match="symbolic link"):
-            converter.update()
-        converter.save(backup=False)
-        converter.clean()
-
-        assert target.is_file(), "the target of the link must not be removed"
-        assert (model_dir / "inifield.ini").is_symlink()
-
-    @pytest.mark.parametrize("linked", ["inifield.ini", "sub"])
-    def test_a_link_in_the_path_written_in_the_mdu_is_detected(
-        self, tmp_path, monkeypatch, linked
-    ):
-        """The link check looks at the path as written in the MDU, not at the resolved path.
-
-        Args:
-            linked: Name of the path element that is reported as a symbolic link.
-        """
-        model_dir = tmp_path / "model"
-        (model_dir / "sub").mkdir(parents=True)
-        (model_dir / "sub" / "inifield.ini").write_text(INIFIELD_TRACER)
-        mdu = model_dir / "model.mdu"
-        mdu.write_text(
-            MDU_TEMPLATE.format(
-                inifield="IniFieldFile = sub/inifield.ini\n", extforce=""
-            )
-        )
-        converter = ExternalForcingConverter.from_mdu(mdu)
-        monkeypatch.setattr(
-            Path, "is_symlink", partialmethod(_is_symlink_of, linked)
-        )
-
-        with pytest.warns(UserWarning, match="symbolic link"):
-            converter.update()
-        converter.save(backup=False)
-        converter.clean()
-
-        assert (model_dir / "sub" / "inifield.ini").is_file()

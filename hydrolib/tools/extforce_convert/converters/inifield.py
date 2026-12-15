@@ -1,11 +1,9 @@
-import warnings
 import os
 from typing import Any
 from pathlib import Path
 from hydrolib.core.dflowfm.bc.models import TimeInterpolation
 from hydrolib.core.dflowfm.ext.models import Spatial
 from hydrolib.core.dflowfm.inifield.models import AbstractSpatialField, IniFieldModel, DataFileType, InterpolationMethod
-from hydrolib.tools.extforce_convert.mdu_parser import INIFIELD_FILE_LINE
 from hydrolib.tools.extforce_convert.mdu_parser import MDUParser
 from hydrolib.tools.extforce_convert.converters.converters import BaseConverter, SpatialConverter
 from hydrolib.core.base.file_manager import PathOrStr, resolve_relative_to_root
@@ -69,8 +67,7 @@ class InifieldToSpatialConverter(BaseConverter):
     def convert_model(self, model: IniFieldModel, ext_path: Path) -> list[Spatial]:
         """Convert all blocks of an inifield model to `[Spatial]` blocks.
 
-        After the call `legacy_files` holds the `.tim` files converted to `.bc` and the inifield file, unless it is outside the MDU directory, a
-        symbolic link; a warning says so then.
+        After the call `legacy_files` holds the `.tim` files converted to `.bc` and the inifield file.
 
         Args:
             model (IniFieldModel): The inifield model referenced by the MDU.
@@ -88,16 +85,7 @@ class InifieldToSpatialConverter(BaseConverter):
             )
             for block in [*model.initial, *model.parameter]
         ]
-        problem = self._legacy_file_problem(Path(model.filepath))
-        if problem is not None:
-            warnings.warn(
-                f"The inifield file '{model.filepath}' is {problem}, so it is not removed when the legacy "
-                "files are cleaned.",
-                UserWarning,
-                stacklevel=3,
-            )
-        else:
-            self.legacy_files = [Path(model.filepath)]
+        self.legacy_files = [Path(model.filepath)]
         return blocks
 
     def _source_path(self, block: AbstractSpatialField, model: IniFieldModel) -> Path:
@@ -127,36 +115,6 @@ class InifieldToSpatialConverter(BaseConverter):
                 # no relative path exists between two drives (Windows)
                 path = absolute
         return path
-
-    def _legacy_file_problem(self, inifield_path: Path) -> str | None:
-        """Say why the converted inifield file must not be removed with the legacy files, if so.
-
-        The path comes from the MDU file, so a file outside the MDU directory (a file shared with other
-        models) or a symbolic link is never removed. The link check looks at the path as written in the MDU,
-        and at every folder between the MDU directory and the file, because the resolved path has no links
-        left.
-
-        Returns:
-            str | None: The reason, or None when the file may be removed.
-        """
-        mdu_dir = Path(os.path.abspath(self._mdu_parser.mdu_path.parent))
-        as_written = mdu_dir / self._mdu_parser.get_keyword(INIFIELD_FILE_LINE)
-        written = Path(os.path.abspath(as_written))
-        inside = written.is_relative_to(mdu_dir) and inifield_path.resolve().is_relative_to(
-            mdu_dir.resolve()
-        )
-        # the links are looked up on the path before `..` is collapsed, as the file system follows them
-        linked = any(
-            element.is_symlink()
-            for element in (as_written, *as_written.parents)
-            if element != mdu_dir and element.is_relative_to(mdu_dir)
-        )
-        problem = None
-        if not inside:
-            problem = "outside the MDU directory"
-        elif linked:
-            problem = "a symbolic link or behind one"
-        return problem
 
     @staticmethod
     def _is_inside_polygon_value(block: AbstractSpatialField) -> bool:
