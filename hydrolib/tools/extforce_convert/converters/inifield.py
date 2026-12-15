@@ -128,7 +128,7 @@ class InifieldToSpatialConverter(BaseConverter):
     def convert(
         self,
         block: AbstractSpatialField,
-        new_data_path: Path,
+        new_data_path: Path | None = None,
         source_path: Path | None = None,
     ) -> Spatial:
         """Convert an inifield block to a `Spatial` block.
@@ -136,7 +136,7 @@ class InifieldToSpatialConverter(BaseConverter):
         Args:
             block (AbstractSpatialField):
                 The `[Initial]` or `[Parameter]` block of an inifield file.
-            new_data_path (Path):
+            new_data_path (Path, optional):
                 The path of the data file (or polygon) as it must be written in the new external forcings file.
             source_path (Path, optional):
                 Where the data file is on disk. Only read for a `uniform` block, whose `.tim` is converted
