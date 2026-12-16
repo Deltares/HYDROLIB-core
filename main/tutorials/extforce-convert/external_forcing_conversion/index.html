@@ -4300,9 +4300,11 @@ You're not viewing the latest release version.
 </ul>
 <hr />
 <h2 id="introduction">Introduction<a class="headerlink" href="#introduction" title="Permanent link">&para;</a></h2>
-<p><code>extforce-convert</code> is a command-line tool that helps migrate legacy external forcing configurations in D-Flow FM to the newest, more modular format. The converted quantities are written to a new external forcings file (<code>[Boundary]</code>, <code>[Lateral]</code>, <code>[SourceSink]</code> and <code>[Spatial]</code> blocks; meteo, initial-condition and parameter quantities all become <code>[Spatial]</code> blocks), a structures file and a mass balance area file, and the MDU file is updated to reference them. This tool can handle:
-- Conversions of a single <code>mdu</code> file, also converting all model files that are linked to it.
-- Recursively converting all <code>.mdu</code> files within a specified directory.</p>
+<p><code>extforce-convert</code> is a command-line tool that helps migrate legacy external forcing configurations in D-Flow FM to the newest, more modular format. The converted quantities are written to a new external forcings file (<code>[Boundary]</code>, <code>[Lateral]</code>, <code>[SourceSink]</code> and <code>[Spatial]</code> blocks; meteo, initial-condition and parameter quantities all become <code>[Spatial]</code> blocks), a structures file and a mass balance area file, and the MDU file is updated to reference them. This tool can handle:</p>
+<ul>
+<li>Conversions of a single <code>mdu</code> file, also converting all model files that are linked to it.</li>
+<li>Recursively converting all <code>.mdu</code> files within a specified directory.</li>
+</ul>
 <hr />
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
 <p>To use the <code>extforce-convert</code> CLI directly from your terminal, make sure that the <code>hydrolib-core</code> Python package is installed in your environment.</p>
@@ -4338,13 +4340,17 @@ Convert the supported quantities only and leave unsupported quantities in the ol
 <p>You must choose <strong>one</strong> of these arguments to specify your source of legacy external forcing data (<code>--mdufile</code> or <code>--dir</code>).</p>
 <h4 id="-mdufile-m"><code>--mdufile</code> / <code>-m</code><a class="headerlink" href="#-mdufile-m" title="Permanent link">&para;</a></h4>
 <p><strong>Syntax</strong>: <code>--mdufile MDUFILE</code> or <code>-m MDUFILE</code><br />
-Specifies an <code>mdu</code> file from which input and output filenames for the conversion are automatically inferred.
-- <strong>Example</strong>: <code>-m path/to/project.mdu</code></p>
+Specifies an <code>mdu</code> file from which input and output filenames for the conversion are automatically inferred.</p>
+<ul>
+<li><strong>Example</strong>: <code>-m path/to/project.mdu</code></li>
+</ul>
 <h4 id="-dir-d"><code>--dir</code> / <code>-d</code><a class="headerlink" href="#-dir-d" title="Permanent link">&para;</a></h4>
 <p><strong>Syntax</strong>: <code>--dir DIRECTORY</code> or <code>-d DIRECTORY</code><br />
 Specifies a directory path; the tool will search recursively for <code>.mdu</code> files and convert them. MDU files whose name
-contains <code>_ext</code> are skipped. If one model fails, the error is printed and the tool continues with the next one.
-- <strong>Example</strong>: <code>-d /path/to/projects</code></p>
+contains <code>_ext</code> are skipped. If one model fails, the error is printed and the tool continues with the next one.</p>
+<ul>
+<li><strong>Example</strong>: <code>-d /path/to/projects</code></li>
+</ul>
 <p>The output filenames are always derived automatically from the MDU file, for both <code>--mdufile</code> and <code>--dir</code>
 (the latter applies it to every <code>.mdu</code> file it finds).</p>
 <hr />
@@ -4403,25 +4409,31 @@ Handle absolute paths in input files according to the specified style. Use this 
 <hr />
 <h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <h3 id="known-model-differences">Known model differences<a class="headerlink" href="#known-model-differences" title="Permanent link">&para;</a></h3>
-<p>Sometimes the converted model will give different results, the following cases are known and will not change in the future:
-- Any WAQ inifields that do not have boundary conditions prescribed behave differently between old and new extfile. In the old extfile the boundaries are initialized with the initial field values if the mirror cells are covered with samples. In the new extfile these are consistently forced with 0-values. To maintain the old behaviour, add explicit boundary conditions for these quantities. More information available in https://github.com/Deltares/HYDROLIB-core/issues/1241#issuecomment-6194211845. &gt;&gt; this also goes for salinity i.c.w. diagnostic computation: https://github.com/Deltares/HYDROLIB-core/issues/1311
-- when a delta suffix is present in the new extfile it will be removed. This is intended behaviour, but the delta suffix is not removed in the linked bc files, causing the quantities not to be found by the kernel. A warning is emitted about running the converter again with <code>recurse=True</code> (<code>--recurse</code>) but the user can also manually remove the delta suffixes from the bc file(s).</p>
+<p>Sometimes the converted model will give different results, the following cases are known and will not change in the future:</p>
+<ul>
+<li>Any WAQ inifields that do not have boundary conditions prescribed behave differently between old and new extfile. In the old extfile the boundaries are initialized with the initial field values if the mirror cells are covered with samples. In the new extfile these are consistently forced with 0-values. To maintain the old behaviour, add explicit boundary conditions for these quantities. More information available in https://github.com/Deltares/HYDROLIB-core/issues/1241#issuecomment-6194211845. &gt;&gt; this also goes for salinity i.c.w. diagnostic computation: https://github.com/Deltares/HYDROLIB-core/issues/1311</li>
+<li>when a delta suffix is present in the new extfile it will be removed. This is intended behaviour, but the delta suffix is not removed in the linked bc files, causing the quantities not to be found by the kernel. A warning is emitted about running the converter again with <code>recurse=True</code> (<code>--recurse</code>) but the user can also manually remove the delta suffixes from the bc file(s).</li>
+</ul>
 <h3 id="known-performance-limitations">Known performance limitations<a class="headerlink" href="#known-performance-limitations" title="Permanent link">&para;</a></h3>
-<p>Sometimes the conversion can be relatively slow:
-- bc files that are mentioned multiple times (for instance <code>discharge_salinity_temperature_sorsin</code>) are written multiple times, this can take quite some time.
-- netcdf files are not actually read, but nevertheless large netcdf files can make the conversion very slow because of md5 checksums being computed.</p>
+<p>Sometimes the conversion can be relatively slow:</p>
+<ul>
+<li>bc files that are mentioned multiple times (for instance <code>discharge_salinity_temperature_sorsin</code>) are written multiple times, this can take quite some time.</li>
+<li>netcdf files are not actually read, but nevertheless large netcdf files can make the conversion very slow because of md5 checksums being computed.</li>
+</ul>
 <h3 id="known-exclusions">Known exclusions<a class="headerlink" href="#known-exclusions" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The <code>StructureFile</code> file (e.g. <code>structures.ini</code>) is deliberately left untouched by <code>extforce-convert</code>. Users can manually update their structure file to the latest version (v3.x) by reading and writing it with <code>hydrolib.core.dflowfm.structure.models.StructureModel</code>. However, this step is excluded in the automatic conversion since this might cause different model results. To retain the old structure behaviour as close as possible, consult the <a href="https://content.oss.deltares.nl/delft3d/D-Flow_FM_User_Manual.pdf">D-Flow FM User manual</a> section C.14.10 and manually update your structure file and mdu file.</li>
 <li>The <code>InifieldFile</code> file is not yet converted by <code>extforce-convert</code>, this will be implemented with <a href="https://github.com/Deltares/HYDROLIB-core/issues/1188">#1188</a> in a future version of HYDROLIB-core.</li>
 </ul>
 <h3 id="known-issues-in-the-delft3d-fm-202701-kernel">Known issues in the Delft3D FM 2027.01 kernel<a class="headerlink" href="#known-issues-in-the-delft3d-fm-202701-kernel" title="Permanent link">&para;</a></h3>
-<p>The <code>extforce-convert</code> tool helps you with converting your model to the new ext file. Most of the models will be supported by Delft3D FM 2027.01. Some kernel issues cause different model results or errors after converting to the new extfile. These will be resolved in 2027.02:
-- incorrect global initialisation of a polygon: <a href="https://issuetracker.deltares.nl/browse/UNST-10214">UNST-10214</a> (fixed in DIMRset 2.32.00)
-- multiple Spatial blocks with a non-override operand and targetMaskFile only use the last mask: <a href="https://issuetracker.deltares.nl/browse/UNST-10436">UNST-10436</a>
-- spatially uniform data in combination with targetMaskFile does not work: <a href="https://issuetracker.deltares.nl/browse/UNST-10507">UNST-10507</a>
-- not possbile to multipy bcascii global timeseries with xyz sample set in new ext file (this was possible in old ext): <a href="https://issuetracker.deltares.nl/browse/UNST-10530">UNST-10530</a>
-- pump in structures v3 goes in opposite direction compared to structures v0: <a href="https://issuetracker.deltares.nl/browse/UNST-10462">UNST-10462</a> / <a href="https://issuetracker.deltares.nl/browse/UNST-10496">UNST-10496</a></p>
+<p>The <code>extforce-convert</code> tool helps you with converting your model to the new ext file. Most of the models will be supported by Delft3D FM 2027.01. Some kernel issues cause different model results or errors after converting to the new extfile. These will be resolved in 2027.02:</p>
+<ul>
+<li>incorrect global initialisation of a polygon: <a href="https://issuetracker.deltares.nl/browse/UNST-10214">UNST-10214</a> (fixed in DIMRset 2.32.00)</li>
+<li>multiple Spatial blocks with a non-override operand and targetMaskFile only use the last mask: <a href="https://issuetracker.deltares.nl/browse/UNST-10436">UNST-10436</a></li>
+<li>spatially uniform data in combination with targetMaskFile does not work: <a href="https://issuetracker.deltares.nl/browse/UNST-10507">UNST-10507</a></li>
+<li>not possbile to multipy bcascii global timeseries with xyz sample set in new ext file (this was possible in old ext): <a href="https://issuetracker.deltares.nl/browse/UNST-10530">UNST-10530</a></li>
+<li>pump in structures v3 goes in opposite direction compared to structures v0: <a href="https://issuetracker.deltares.nl/browse/UNST-10462">UNST-10462</a> / <a href="https://issuetracker.deltares.nl/browse/UNST-10496">UNST-10496</a></li>
+</ul>
 <h2 id="additional-notes">Additional Notes<a class="headerlink" href="#additional-notes" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Your model is updated in-place. For testing purposes, please execute the converter on a copy of your model.</li>
