@@ -2,25 +2,6 @@
 
 This document provides detailed usage instructions, argument descriptions, and examples for the `extforce-convert` CLI tool. The CLI is designed to convert D-Flow FM legacy external forcing files to the current format, which includes separate files for external forcings, initial fields, and structures.
 
-## Table of Contents
-- [Introduction](#introduction)
-- [Installation](#installation)
-- [Usage Overview](#usage-overview)
-- [Arguments](#arguments)
-    - [`--version`](#-version)
-    - [`--verbose` / `-v`](#-verbose-v)
-    - [`--debug-mode`](#-debug-mode)
-    - [Mutually Exclusive Options](#mutually-exclusive-options)
-        - [`--mdufile` / `-m`](#-mdufile-m)
-        - [`--dir` / `-d`](#-dir-d)
-    - [Backups](#backups)
-        - [`--no-backup`](#-no-backup)
-    - [`--recurse`](#-recurse)
-    - [`--remove-legacy-files` / `-r`](#-remove-legacy-files-r)
-    - [`--path-style {unix,windows}`](#-path-style-unixwindows)
-- [Examples](#examples)
-- [Additional Notes](#additional-notes)
-
 ---
 
 ## Introduction
@@ -186,8 +167,10 @@ Sometimes the conversion can be relatively slow:
 - netcdf files are not actually read, but nevertheless large netcdf files can make the conversion very slow because of md5 checksums being computed.
 
 ### Known exclusions
+
 - The `StructureFile` file (e.g. `structures.ini`) is deliberately left untouched by `extforce-convert`. Users can manually update their structure file to the latest version (v3.x) by reading and writing it with `hydrolib.core.dflowfm.structure.models.StructureModel`. However, this step is excluded in the automatic conversion since this might cause different model results. To retain the old structure behaviour as close as possible, consult the [D-Flow FM User manual](https://content.oss.deltares.nl/delft3d/D-Flow_FM_User_Manual.pdf) section C.14.10 and manually update your structure file and mdu file.
 - The `InifieldFile` file is not yet converted by `extforce-convert`, this will be implemented with [#1188](https://github.com/Deltares/HYDROLIB-core/issues/1188) in a future version of HYDROLIB-core.
+- The `[Meteo]` blocks in the `ExtForceFileNew` are not yet being converted to `[Spatial]` blocks, to be implemented in [#1222](https://github.com/Deltares/HYDROLIB-core/issues/1222)
 
 ### Known issues in the Delft3D FM 2027.01 kernel
 
