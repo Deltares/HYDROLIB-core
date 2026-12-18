@@ -1,3 +1,9 @@
+## 1.8.0 (2026-12-18)
+
+### Feat
+
+- **extforce-convert**: convert inifield quantities to spatial blocks (#1293)
+
 ## 1.7.0 (2026-12-14)
 
 ### Feat
