@@ -2,30 +2,12 @@
 
 This document provides detailed usage instructions, argument descriptions, and examples for the `extforce-convert` CLI tool. The CLI is designed to convert D-Flow FM legacy external forcing files to the current format, which includes separate files for external forcings, initial fields, and structures.
 
-## Table of Contents
-- [Introduction](#introduction)
-- [Installation](#installation)
-- [Usage Overview](#usage-overview)
-- [Arguments](#arguments)
-    - [`--version`](#-version)
-    - [`--verbose` / `-v`](#-verbose-v)
-    - [`--debug-mode`](#-debug-mode)
-    - [Mutually Exclusive Options](#mutually-exclusive-options)
-        - [`--mdufile` / `-m`](#-mdufile-m)
-        - [`--dir` / `-d`](#-dir-d)
-    - [Backups](#backups)
-        - [`--no-backup`](#-no-backup)
-    - [`--recurse`](#-recurse)
-    - [`--remove-legacy-files` / `-r`](#-remove-legacy-files-r)
-    - [`--path-style {unix,windows}`](#-path-style-unixwindows)
-- [Examples](#examples)
-- [Additional Notes](#additional-notes)
-
 ---
 
 ## Introduction
 
 `extforce-convert` is a command-line tool that helps migrate legacy external forcing configurations in D-Flow FM to the newest, more modular format. The converted quantities are written to a new external forcings file (`[Boundary]`, `[Lateral]`, `[SourceSink]` and `[Spatial]` blocks; meteo, initial-condition and parameter quantities all become `[Spatial]` blocks), a structures file and a mass balance area file, and the MDU file is updated to reference them. This tool can handle:
+
 - Conversions of a single `mdu` file, also converting all model files that are linked to it.
 - Recursively converting all `.mdu` files within a specified directory.
 
@@ -86,12 +68,14 @@ You must choose **one** of these arguments to specify your source of legacy exte
 #### `--mdufile` / `-m`
 **Syntax**: `--mdufile MDUFILE` or `-m MDUFILE`  
 Specifies an `mdu` file from which input and output filenames for the conversion are automatically inferred.
+
 - **Example**: `-m path/to/project.mdu`
 
 #### `--dir` / `-d`
 **Syntax**: `--dir DIRECTORY` or `-d DIRECTORY`  
 Specifies a directory path; the tool will search recursively for `.mdu` files and convert them. MDU files whose name
 contains `_ext` are skipped. If one model fails, the error is printed and the tool continues with the next one.
+
 - **Example**: `-d /path/to/projects`
 
 
@@ -171,21 +155,26 @@ Below are several usage examples to illustrate typical operations:
 ### Known model differences
 
 Sometimes the converted model will give different results, the following cases are known and will not change in the future:
+
 - Any WAQ inifields that do not have boundary conditions prescribed behave differently between old and new extfile. In the old extfile the boundaries are initialized with the initial field values if the mirror cells are covered with samples. In the new extfile these are consistently forced with 0-values. To maintain the old behaviour, add explicit boundary conditions for these quantities. More information available in https://github.com/Deltares/HYDROLIB-core/issues/1241#issuecomment-6194211845. >> this also goes for salinity i.c.w. diagnostic computation: https://github.com/Deltares/HYDROLIB-core/issues/1311
 - when a delta suffix is present in the new extfile it will be removed. This is intended behaviour, but the delta suffix is not removed in the linked bc files, causing the quantities not to be found by the kernel. A warning is emitted about running the converter again with `recurse=True` (`--recurse`) but the user can also manually remove the delta suffixes from the bc file(s).
 
 ### Known performance limitations
 
 Sometimes the conversion can be relatively slow:
+
 - bc files that are mentioned multiple times (for instance `discharge_salinity_temperature_sorsin`) are written multiple times, this can take quite some time.
 - netcdf files are not actually read, but nevertheless large netcdf files can make the conversion very slow because of md5 checksums being computed.
 
 ### Known exclusions
+
 - The `StructureFile` file (e.g. `structures.ini`) is deliberately left untouched by `extforce-convert`. Users can manually update their structure file to the latest version (v3.x) by reading and writing it with `hydrolib.core.dflowfm.structure.models.StructureModel`. However, this step is excluded in the automatic conversion since this might cause different model results. To retain the old structure behaviour as close as possible, consult the [D-Flow FM User manual](https://content.oss.deltares.nl/delft3d/D-Flow_FM_User_Manual.pdf) section C.14.10 and manually update your structure file and mdu file.
+- The `[Meteo]` blocks in the `ExtForceFileNew` are not yet being converted to `[Spatial]` blocks, to be implemented in [#1222](https://github.com/Deltares/HYDROLIB-core/issues/1222)
 
 ### Known issues in the Delft3D FM 2027.01 kernel
 
 The `extforce-convert` tool helps you with converting your model to the new ext file. Most of the models will be supported by Delft3D FM 2027.01. Some kernel issues cause different model results or errors after converting to the new extfile. These will be resolved in 2027.02:
+
 - incorrect global initialisation of a polygon: [UNST-10214](https://issuetracker.deltares.nl/browse/UNST-10214) (fixed in DIMRset 2.32.00)
 - multiple Spatial blocks with a non-override operand and targetMaskFile only use the last mask: [UNST-10436](https://issuetracker.deltares.nl/browse/UNST-10436)
 - spatially uniform data in combination with targetMaskFile does not work: [UNST-10507](https://issuetracker.deltares.nl/browse/UNST-10507)
