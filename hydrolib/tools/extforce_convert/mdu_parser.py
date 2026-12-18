@@ -133,7 +133,7 @@ class ExternalForcingBlock:
         old_ext_force_file = self.extforcefile
         if old_ext_force_file is None:
             raise ValueError(
-                "An old formatted external forcing file (.ext) could not be found in the mdu file.\n"
+                "An old formatted external forcing file (.ext) or an IniFieldFile could not be found in the mdu file.\n"
                 "Conversion is not possible or may not be necessary."
             )
         else:
