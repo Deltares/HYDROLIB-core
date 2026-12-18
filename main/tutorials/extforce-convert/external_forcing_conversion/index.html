@@ -62,7 +62,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -1509,17 +1509,6 @@ You're not viewing the latest release version.
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#table-of-contents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Table of Contents
-      
-    </span>
-  </a>
-  
-</li>
       
         <li class="md-nav__item">
   <a href="#introduction" class="md-nav__link">
@@ -3974,17 +3963,6 @@ You're not viewing the latest release version.
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#table-of-contents" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Table of Contents
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#introduction" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4272,32 +4250,6 @@ You're not viewing the latest release version.
 
 <h1 id="extforce-convert-command-line-interface-cli-documentation"><code>extforce-convert</code> Command Line Interface (CLI) Documentation<a class="headerlink" href="#extforce-convert-command-line-interface-cli-documentation" title="Permanent link">&para;</a></h1>
 <p>This document provides detailed usage instructions, argument descriptions, and examples for the <code>extforce-convert</code> CLI tool. The CLI is designed to convert D-Flow FM legacy external forcing files to the current format, which includes separate files for external forcings, initial fields, and structures.</p>
-<h2 id="table-of-contents">Table of Contents<a class="headerlink" href="#table-of-contents" title="Permanent link">&para;</a></h2>
-<ul>
-<li><a href="#introduction">Introduction</a></li>
-<li><a href="#installation">Installation</a></li>
-<li><a href="#usage-overview">Usage Overview</a></li>
-<li><a href="#arguments">Arguments</a><ul>
-<li><a href="#-version"><code>--version</code></a></li>
-<li><a href="#-verbose-v"><code>--verbose</code> / <code>-v</code></a></li>
-<li><a href="#-debug-mode"><code>--debug-mode</code></a></li>
-<li><a href="#mutually-exclusive-options">Mutually Exclusive Options</a><ul>
-<li><a href="#-mdufile-m"><code>--mdufile</code> / <code>-m</code></a></li>
-<li><a href="#-dir-d"><code>--dir</code> / <code>-d</code></a></li>
-</ul>
-</li>
-<li><a href="#backups">Backups</a><ul>
-<li><a href="#-no-backup"><code>--no-backup</code></a></li>
-</ul>
-</li>
-<li><a href="#-recurse"><code>--recurse</code></a></li>
-<li><a href="#-remove-legacy-files-r"><code>--remove-legacy-files</code> / <code>-r</code></a></li>
-<li><a href="#-path-style-unixwindows"><code>--path-style {unix,windows}</code></a></li>
-</ul>
-</li>
-<li><a href="#examples">Examples</a></li>
-<li><a href="#additional-notes">Additional Notes</a></li>
-</ul>
 <hr />
 <h2 id="introduction">Introduction<a class="headerlink" href="#introduction" title="Permanent link">&para;</a></h2>
 <p><code>extforce-convert</code> is a command-line tool that helps migrate legacy external forcing configurations in D-Flow FM to the newest, more modular format. The converted quantities are written to a new external forcings file (<code>[Boundary]</code>, <code>[Lateral]</code>, <code>[SourceSink]</code> and <code>[Spatial]</code> blocks; meteo, initial-condition and parameter quantities all become <code>[Spatial]</code> blocks), a structures file and a mass balance area file, and the MDU file is updated to reference them. This tool can handle:</p>
@@ -4424,6 +4376,7 @@ Handle absolute paths in input files according to the specified style. Use this 
 <ul>
 <li>The <code>StructureFile</code> file (e.g. <code>structures.ini</code>) is deliberately left untouched by <code>extforce-convert</code>. Users can manually update their structure file to the latest version (v3.x) by reading and writing it with <code>hydrolib.core.dflowfm.structure.models.StructureModel</code>. However, this step is excluded in the automatic conversion since this might cause different model results. To retain the old structure behaviour as close as possible, consult the <a href="https://content.oss.deltares.nl/delft3d/D-Flow_FM_User_Manual.pdf">D-Flow FM User manual</a> section C.14.10 and manually update your structure file and mdu file.</li>
 <li>The <code>InifieldFile</code> file is not yet converted by <code>extforce-convert</code>, this will be implemented with <a href="https://github.com/Deltares/HYDROLIB-core/issues/1188">#1188</a> in a future version of HYDROLIB-core.</li>
+<li>The <code>[Meteo]</code> blocks in the <code>ExtForceFileNew</code> are not yet being converted to <code>[Spatial]</code> blocks, to be implemented in <a href="https://github.com/Deltares/HYDROLIB-core/issues/1222">#1222</a></li>
 </ul>
 <h3 id="known-issues-in-the-delft3d-fm-202701-kernel">Known issues in the Delft3D FM 2027.01 kernel<a class="headerlink" href="#known-issues-in-the-delft3d-fm-202701-kernel" title="Permanent link">&para;</a></h3>
 <p>The <code>extforce-convert</code> tool helps you with converting your model to the new ext file. Most of the models will be supported by Delft3D FM 2027.01. Some kernel issues cause different model results or errors after converting to the new extfile. These will be resolved in 2027.02:</p>
