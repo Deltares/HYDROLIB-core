@@ -429,10 +429,31 @@ class INIBasedModel(ListFieldDelimiter, BaseModel, ABC):
             if key in cls_fields:
                 key = cls_fields[key].alias
 
+            # temporarily preserving fallback option to comments class
+            # if self.comments is empty, comment is the field description,
+            # otherwise comment comes from the comments class
+            from hydrolib.core.dflowfm.ini.models import INIBasedModel
+            if self.comments == INIBasedModel.Comments():
+                if field_key in cls_fields:
+                    comment = cls_fields[field_key].description
+                else:
+                    # this fallback is required for
+                    # tests/dflowfm/ext/sourcesink/test_deltasuffix_removal.py::TestRecurseTrue
+                    # might be possible to avoid it
+                    # SourceSink has extra="allows" which causes optional field traceroxy
+                    # not to be found in the pydantic model_fields?
+                    # SourceSink has empty comments anyway, otherwise we would not have ended up here.
+                    # extra fields always cause a comment to be missing, so we would need a fallback
+                    # for SourceSink but also for hydrolib.core.dflowfm.inifield.models.AbstractSpatialField
+                    # the latter might not have to be allow anyway (forbit fails 35 tests but all _header/datablock)
+                    logger.warning(f"field_key {field_key} not found for type={type(self)}.")
+                    comment = None
+            else:
+                comment = getattr(self.comments, field_key, None)
             prop = Property(
                 key=key,
                 value=self._convert_value(field_key, value, config, save_settings),
-                comment=getattr(self.comments, field_key, None),
+                comment=comment,
             )
             props.append(prop)
         return Section(header=self._header, content=props)
