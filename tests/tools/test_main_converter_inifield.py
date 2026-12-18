@@ -334,11 +334,15 @@ class TestInifieldSharedTimFile:
         (tmp_path / "same.tim").write_text("0.0 1.0\n60.0 2.0\n")
         inifield = f"[General]\nfileVersion = 2.00\nfileType = iniField\n\n{blocks}"
 
-        _convert(_write_model(tmp_path, inifield_text=inifield))
+        converter = _convert(_write_model(tmp_path, inifield_text=inifield))
 
         bc = ForcingModel(filepath=tmp_path / "same.bc")
         written = [forcing.quantityunitpair[1].quantity for forcing in bc.forcing]
         assert written == quantities
+
+        converter.clean()
+
+        assert not (tmp_path / "same.tim").exists()
 
 
 class TestRepeatedAndEmptyInifield:

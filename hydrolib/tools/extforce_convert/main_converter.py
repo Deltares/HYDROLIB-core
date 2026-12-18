@@ -618,7 +618,8 @@ class ExternalForcingConverter:
     def clean(self):
         """Clean the directory from the old external forcing file, the inifield file and the time file."""
         if len(self.legacy_files) > 0:
-            for file in self.legacy_files:
+            # blocks can share a file, so it is listed once per block
+            for file in dict.fromkeys(self.legacy_files):
                 print(f"Removing legacy file:{file}")
                 file.unlink()
 
