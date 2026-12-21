@@ -15,19 +15,19 @@ dependencies = [
     # >=2.12: ValidationInfo.field_name is set on attribute assignment (needed by INIBasedModel)
     "pydantic>=2.12,<3",
     "lxml>=6.0,<7",
-    "meshkernel>=8.4.0,<9",
+    "meshkernel>=8.4.2,<9",
     "strenum>=0,<1",
-    "tqdm>=4.67.1,<5",
-    "pandas>=2.0.0",
-    "pyyaml>=6.0.2,<7",
-    "pydantic-settings>=2.11.0,<3",
+    "tqdm>=4.70.2,<5",
+    "pandas>=3.1.2",
+    "pyyaml>=6.0.5,<7",
+    "pydantic-settings>=2.16.4,<3",
     # emSign CA incident: earlier versions still trust the compromised eMudhra intermediates
     "certifi>=2026.10.19",
 ]
 
 [project.optional-dependencies]
 examples = [
-    "geopandas>=1.0.0,<2",
+    "geopandas>=1.2.1,<2",
     "openpyxl>=3.1.5,<4",
     "jupyter>=1.0.0,<2",
     "ipykernel>=7.0,<8",
@@ -42,22 +42,22 @@ dev = [
     "pytest-cov>=7.0,<8",
     "commitizen>=4.0,<5",
     "isort>=6.0,<7",
-    "black>=26.3.1,<27",
+    "black>=26.12.0,<27",
     "mypy>=1.13,<2",
     "jinja2>=3.0,<4",
     "markupsafe>=3.0,<4",
     # xarray >=2024.6.0 supports numpy 2.0
     "xarray>=2024.6.0",
     "pyfakefs>=6.0,<7",
-    "geopandas>=1.0.0,<2",
-    "pytest-env>=1.1,<2",
+    "geopandas>=1.2.1,<2",
+    "pytest-env>=1.11.2,<2",
     # emSign CA incident: earlier pip vendors a certifi that trusts the compromised eMudhra intermediates
-    "pip>=26.2.2",
+    "pip>=26.3.1",
 ]
 docs = [
     "openpyxl>=3.1.5,<4",
     "mkdocs>=1.2,<2",
-    "mkdocs-material>=9.5,<10",
+    "mkdocs-material>=9.8.3,<10",
     "mkdocstrings>=1.0,<2",
     "pymdown-extensions>=11.0.1,<12",
     "mkdocs-autorefs>=1.2,<2",
@@ -66,12 +66,12 @@ docs = [
     "mkdocs-jupyter>=0.26.0,<0.27",
     "mike>=2.0.0,<3",
     "jupyter>=1.0.0,<2",
-    "notebook>=7.3.2,<8",
+    "notebook>=7.7.0,<8",
     "mkdocstrings-python>=2.0,<3",
     "mkdocs-mermaid2-plugin>=1.2.1,<2",
     "mkdocs-panzoom-plugin>=0.4.2,<0.5",
     # emSign CA incident: earlier pip vendors a certifi that trusts the compromised eMudhra intermediates
-    "pip>=26.2.2",
+    "pip>=26.3.1",
 ]
 
 [project.urls]
