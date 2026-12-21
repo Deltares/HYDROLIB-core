@@ -46,7 +46,7 @@ jobs:
 
       - name: Create release with version bump
         id: release
-        uses: Deltares-research/github-actions/actions/release/github@2362f622737db2d19ef48f8bc972a1cb268166b5 # github-release/v1.2.1
+        uses: Deltares-research/github-actions/actions/release/github@0bf295ed9f127ae572f17db1084ed8e431e0b0c2 # github-release/v1.3.0
         with:
           release-branch: ${{ github.event.inputs.release_branch }}
           increment: ${{ github.event.inputs.increment }}

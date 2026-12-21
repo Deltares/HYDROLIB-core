@@ -24,7 +24,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@2362f622737db2d19ef48f8bc972a1cb268166b5 # mkdocs-deploy/v1.1.1
+      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@0bf295ed9f127ae572f17db1084ed8e431e0b0c2 # mkdocs-deploy/v1.3.0
         with:
           trigger: pr
           package-manager: poetry
@@ -42,7 +42,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@2362f622737db2d19ef48f8bc972a1cb268166b5 # mkdocs-deploy/v1.1.1
+      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@0bf295ed9f127ae572f17db1084ed8e431e0b0c2 # mkdocs-deploy/v1.3.0
         with:
           trigger: main
           package-manager: poetry
@@ -88,7 +88,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
 
-      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@2362f622737db2d19ef48f8bc972a1cb268166b5 # mkdocs-deploy/v1.1.1
+      - uses: Deltares-research/github-actions/actions/mkdocs-deploy@0bf295ed9f127ae572f17db1084ed8e431e0b0c2 # mkdocs-deploy/v1.3.0
         with:
           trigger: release
           package-manager: poetry
