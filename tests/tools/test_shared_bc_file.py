@@ -80,6 +80,7 @@ def _convert(
     files: dict[str, str],
     new_ext: str | None = None,
     new_ext_name: str = "new.ext",
+    paths_relative_to_parent: bool = False,
 ) -> Path:
     """Write a model made of `files`, convert it, and return the model directory.
 
@@ -87,11 +88,17 @@ def _convert(
     """
     model_dir.mkdir(parents=True)
     for name, text in files.items():
+        (model_dir / name).parent.mkdir(parents=True, exist_ok=True)
         (model_dir / name).write_text(text)
     (model_dir / "old.ext").write_text(old_ext)
-    (model_dir / "model.mdu").write_text(
-        MDU_TEXT.replace("ExtForceFileNew = new.ext", f"ExtForceFileNew = {new_ext_name}")
+    mdu_text = MDU_TEXT.replace(
+        "ExtForceFileNew = new.ext", f"ExtForceFileNew = {new_ext_name}"
     )
+    if paths_relative_to_parent:
+        mdu_text = mdu_text.replace(
+            "[external forcing]\n", "[external forcing]\nPathsRelativeToParent = 1\n"
+        )
+    (model_dir / "model.mdu").write_text(mdu_text)
     if new_ext is not None:
         (model_dir / new_ext_name).parent.mkdir(parents=True, exist_ok=True)
         (model_dir / new_ext_name).write_text(new_ext)
@@ -363,8 +370,11 @@ class TestBlocksSharingBcFile:
         """Case 5: the new ext is not in the MDU folder (`ExtForceFileNew = sub/new.ext`).
 
         Input: `tracerbndIM1` and `tracerbndIM2` on `Slib_Noord.pli`, which is next to the MDU.
-        The converter writes the `.bc` next to the new ext, so `sub/Slib_Noord.bc`.
-        Expected: both quantities in that file, and both `[Boundary]` blocks reference it.
+        With `PathsRelativeToParent = 0` (the default) the kernel reads the `forcingFile` of
+        `sub/new.ext` from the MDU folder, so the `.bc` must be written next to the MDU, not
+        next to the new ext.
+        Expected: both quantities in `Slib_Noord.bc` next to the MDU, and both `[Boundary]`
+        blocks reference it.
         The `locationFile` written into `sub/new.ext` is not checked here: it is the converter's
         own path handling and does not depend on the shared `.bc`.
         """
@@ -377,12 +387,89 @@ class TestBlocksSharingBcFile:
             tmp_path / "m", old_ext, files, new_ext_name="sub/new.ext"
         )
 
+        assert _bc_quantities(model_dir / "Slib_Noord.bc") == [
+            "tracerbndIM1",
+            "tracerbndIM2",
+        ]
+        assert not (model_dir / "sub" / "Slib_Noord.bc").exists()
+        new_ext_text = (model_dir / "sub" / "new.ext").read_text()
+        assert new_ext_text.count("forcingFile  = Slib_Noord.bc") == 2
+
+    def test_bc_is_written_next_to_mdu_for_ext_in_subfolder(self, tmp_path: Path):
+        """Regression for #1339: `ExtForceFileNew = ext/new.ext`, `PathsRelativeToParent = 0`.
+
+        Input: one `salinitybnd` on `bnd.pli`, next to the MDU.
+        Before the fix: the converter wrote `ext/bnd.bc`, while `ext/new.ext` holds
+        `forcingFile = bnd.bc`, which the kernel looks up as `model/bnd.bc`.
+        Expected: `model/bnd.bc` exists and `ext/bnd.bc` does not.
+        """
+        old_ext = _old_block("salinitybnd", "bnd.pli", 9, 3)
+        files = {"bnd.pli": PLI_TEXT, "bnd_0001.tim": TIM_1_COLUMN}
+
+        model_dir = _convert(tmp_path / "m", old_ext, files, new_ext_name="ext/new.ext")
+
+        assert _bc_quantities(model_dir / "bnd.bc") == ["salinitybnd"]
+        assert not (model_dir / "ext" / "bnd.bc").exists()
+        assert "forcingFile  = bnd.bc" in (model_dir / "ext" / "new.ext").read_text()
+
+    def test_bc_stays_next_to_new_ext_when_paths_relative_to_parent(
+        self, tmp_path: Path
+    ):
+        """With `PathsRelativeToParent = 1`, `forcingFile` is read from the new ext's folder.
+
+        Input: as in `test_new_ext_in_a_subfolder_of_the_mdu_keeps_every_quantity`, but with
+        `PathsRelativeToParent = 1` in the MDU.
+        Expected: `sub/Slib_Noord.bc`, next to `sub/new.ext`.
+        """
+        old_ext = _old_block("tracerbndIM1", "Slib_Noord.pli", 9, 3) + _old_block(
+            "tracerbndIM2", "Slib_Noord.pli", 9, 3
+        )
+        files = {"Slib_Noord.pli": PLI_TEXT, "Slib_Noord_0001.tim": TIM_1_COLUMN}
+
+        model_dir = _convert(
+            tmp_path / "m",
+            old_ext,
+            files,
+            new_ext_name="sub/new.ext",
+            paths_relative_to_parent=True,
+        )
+
         assert _bc_quantities(model_dir / "sub" / "Slib_Noord.bc") == [
             "tracerbndIM1",
             "tracerbndIM2",
         ]
-        new_ext_text = (model_dir / "sub" / "new.ext").read_text()
-        assert new_ext_text.count("forcingFile  = Slib_Noord.bc") == 2
+        assert not (model_dir / "Slib_Noord.bc").exists()
+
+    def test_existing_bc_next_to_mdu_is_merged_when_new_ext_in_subfolder(
+        self, tmp_path: Path
+    ):
+        """An existing `.bc` referenced by a new ext in a subfolder is merged into.
+
+        Input: `sub/new.ext` already has `[Boundary] tracerbndIM1 -> Slib_Noord.bc`, and
+        `Slib_Noord.bc` exists next to the MDU (where `PathsRelativeToParent = 0` reads it
+        from); the old ext adds `tracerbndIM2` on the same polyline.
+        Expected: the merged file is `Slib_Noord.bc` next to the MDU, holding both quantities.
+        """
+        old_ext = _old_block("tracerbndIM2", "Slib_Noord.pli", 9, 3)
+        files = {
+            "Slib_Noord.pli": PLI_TEXT,
+            "Slib_Noord_0001.tim": TIM_1_COLUMN,
+            "Slib_Noord.bc": EXISTING_BC_TEXT,
+        }
+
+        model_dir = _convert(
+            tmp_path / "m",
+            old_ext,
+            files,
+            EXISTING_NEW_EXT_TEXT,
+            new_ext_name="sub/new.ext",
+        )
+
+        assert sorted(_bc_quantities(model_dir / "Slib_Noord.bc")) == [
+            "tracerbndIM1",
+            "tracerbndIM2",
+        ]
+        assert not (model_dir / "sub" / "Slib_Noord.bc").exists()
 
     def test_quantity_is_added_to_a_bc_of_the_existing_new_ext(self, tmp_path: Path):
         """Case 4: appending to a `.bc` that the existing new ext already references.
