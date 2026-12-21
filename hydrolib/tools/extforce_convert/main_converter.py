@@ -340,7 +340,7 @@ class ExternalForcingConverter:
         self._log_conversion_details()
         num_quantities = len(self.extold_model.forcing)
 
-        forcing_files = ForcingFileRegistry(self.ext_model)
+        forcing_files = ForcingFileRegistry(self.ext_model, self._data_directory())
         # added before the old-ext blocks, as the kernel reads the inifield file before the old file
         for block in self._convert_inifield_blocks():
             self._add_block(block, forcing_files, block.quantity)
@@ -582,8 +582,15 @@ class ExternalForcingConverter:
                 fileVersion=self.ext_model.general.fileversion,
                 fileType=self.ext_model.general.filetype,
             )
+            if recursive:
+                # Save the `.bc` files first, in the directory their paths are read
+                # from, and then write the ext file without recursing into them:
+                # a recursive save would put every `.bc` next to the ext file,
+                # which is only where the kernel looks when
+                # `PathsRelativeToParent = 1`.
+                self._save_bc_files()
             self.ext_model.save(
-                recurse=recursive, exclude_unset=True, path_style=self.path_style
+                recurse=False, exclude_unset=True, path_style=self.path_style
             )
 
         self.mdu_parser.clean()
@@ -603,15 +610,58 @@ class ExternalForcingConverter:
             recurse=recursive, exclude_unset=True, path_style=self.path_style
         )
 
-    def _backup_bc_files(self):
-        """Backup the .bc files referenced by the new external forcing model."""
-        filepaths_to_back_up = set()
+    def _data_directory(self) -> Path:
+        """Return the directory the `.bc` paths of the new ext file are read from.
+
+        The kernel prefixes a relative `forcingFile` with the new ext file's folder
+        only when `PathsRelativeToParent = 1`; otherwise it is read from the MDU
+        folder. The `.bc` files must be saved, backed up and merged in that
+        directory, while the path written into the ext file stays as converted.
+        """
+        if (
+            self.mdu_parser.is_relative_to_parent
+            and self.ext_model.filepath is not None
+        ):
+            return self.ext_model.filepath.parent
+        return self.mdu_parser.mdu_path.parent
+
+    def _resolve_bc_path(self, bc_filepath: Path) -> Path:
+        """Resolve a `.bc` path as written in the new ext file, from the data directory."""
+        if bc_filepath.is_absolute():
+            return bc_filepath
+        return self._data_directory() / bc_filepath
+
+    def _forcing_models(self) -> list[ForcingModel]:
+        """Return the distinct `ForcingModel`s referenced by the new ext model, in block order."""
+        forcing_models: list[ForcingModel] = []
+        seen: set[int] = set()
         for block in self.ext_model.get_forcing_files():
             for _, value in block:
-                if isinstance(value, ForcingModel) and value.filepath is not None:
-                    filepaths_to_back_up.add(value.filepath)
-        for file in filepaths_to_back_up:
-            path = self.ext_model.filepath.parent / file
+                if (
+                    isinstance(value, ForcingModel)
+                    and value.filepath is not None
+                    and id(value) not in seen
+                ):
+                    seen.add(id(value))
+                    forcing_models.append(value)
+        return forcing_models
+
+    def _save_bc_files(self) -> None:
+        """Save each distinct `.bc` model in the directory its path is read from.
+
+        The model's `filepath` is left as written into the ext file; only the
+        anchor its relative path is resolved against is pointed at the data
+        directory, so the file lands there while the reference stays bare.
+        """
+        for forcing_model in self._forcing_models():
+            if not forcing_model.filepath.is_absolute():
+                forcing_model._absolute_anchor_path = self._data_directory()
+            forcing_model.save(exclude_unset=True, path_style=self.path_style)
+
+    def _backup_bc_files(self):
+        """Backup the .bc files referenced by the new external forcing model."""
+        for forcing_model in self._forcing_models():
+            path = self._resolve_bc_path(forcing_model.filepath)
             if path.is_file():
                 backup_file(path)
 

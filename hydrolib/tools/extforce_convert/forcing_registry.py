@@ -51,10 +51,19 @@ class ForcingFileRegistry:
 
     Args:
         ext_model (ExtModel): The new external forcing model the converted blocks are added to.
+        data_directory (Path, optional): The directory the `.bc` paths of `ext_model` are read
+            from: the ext model's folder when `PathsRelativeToParent = 1`, otherwise the MDU
+            folder. Defaults to the ext model's folder.
     """
 
-    def __init__(self, ext_model: ExtModel) -> None:
-        self._ext_file_directory: Path = ext_model.filepath.parent
+    def __init__(
+        self, ext_model: ExtModel, data_directory: Path | None = None
+    ) -> None:
+        self._data_directory: Path = (
+            data_directory
+            if data_directory is not None
+            else ext_model.filepath.parent
+        )
         # Normalized `.bc` path -> the first block field that holds its forcing file.
         self._owner_by_bc_path: dict[str, BCFileOwner] = {}
         for block_list_name in self._block_list_field_names(ext_model):
@@ -174,7 +183,11 @@ class ForcingFileRegistry:
                 found_model = owner.forcing_file
             elif isinstance(owner.forcing_file, DiskOnlyFileModel):
                 placeholder = owner.forcing_file
-                bc_file_on_disk = self._ext_file_directory / placeholder.filepath
+                bc_file_on_disk = (
+                    placeholder.filepath
+                    if placeholder.filepath.is_absolute()
+                    else self._data_directory / placeholder.filepath
+                )
                 if bc_file_on_disk.is_file():
                     try:
                         found_model = ForcingModel(bc_file_on_disk)
