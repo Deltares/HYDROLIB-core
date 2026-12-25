@@ -380,7 +380,7 @@ class Pump(Structure):
     orientation: Orientation | None = Field(alias="orientation")
     controlside: str | None = Field(alias="controlSide")
     numstages: int | None = Field(alias="numStages")
-    capacity: ForcingDataUnion = Field(alias="capacity")
+    capacity: ForcingDataUnion | list[float] = Field(alias="capacity")
 
     startlevelsuctionside: list[float] | None = Field(alias="startLevelSuctionSide")
     stoplevelsuctionside: list[float] | None = Field(alias="stopLevelSuctionSide")
@@ -393,7 +393,8 @@ class Pump(Structure):
     # Validators:
     # - If numStages > 0 -> controlSide required
     # - Lengths of start/stop lists equal numStages (conditionally, based on controlSide)
-    # - Lengths of head/reductionFactor equal numReductionLevels
+    # - Length of a capacity list equals max(1, numStages)
+    # - Lengths of head/reductionFactor equal numReductionLevels (only if numReductionLevels > 0)
 ```
 
 Validation conditions for Pump lists:
@@ -412,7 +413,7 @@ flowchart TD
     D --> K
     F --> K
     I --> K
-    K --> L{numReductionLevels set?}
+    K --> L{numReductionLevels > 0?}
     L -- Yes --> M[Check head & reductionFactor length == numReductionLevels]
     L -- No --> N[Skip]
 ```
