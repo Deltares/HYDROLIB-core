@@ -22,7 +22,7 @@ from pydantic import (
 from strenum import StrEnum
 
 from hydrolib.core.base.models import DiskOnlyFileModel, ModelSaveSettings
-from hydrolib.core.base.utils import str_is_empty_or_none
+from hydrolib.core.base.utils import FortranUtils, str_is_empty_or_none
 from hydrolib.core.dflowfm.bc.models import ForcingModel, RealTime
 from hydrolib.core.dflowfm.friction.models import FrictionType
 from hydrolib.core.dflowfm.ini.models import INIBasedModel, INIGeneral, INIModel
@@ -718,7 +718,10 @@ class Pump(Structure):
     orientation: Optional[Orientation] = Field(None, alias="orientation")
     controlside: Optional[str] = Field(None, alias="controlSide")
     numstages: Optional[int] = Field(None, alias="numStages")
-    capacity: ForcingDataUnion = Field(alias="capacity")
+    capacity: Annotated[
+        Union[float, RealTime, TimModel, ForcingModel, List[float]],
+        BeforeValidator(load_model),
+    ] = Field(alias="capacity")
 
     startlevelsuctionside: Optional[List[float]] = Field(
         None, alias="startLevelSuctionSide"
@@ -750,10 +753,39 @@ class Pump(Structure):
         """Split the string on the delimiter and return a list of floats."""
         return cls.split_string_on_delimiter(v, info)
 
+    @field_validator("capacity", mode="before")
+    @classmethod
+    def _split_capacity_per_stage(cls, v: Any) -> Any:
+        """Split a string with several numbers into a list, one capacity per stage.
+
+        A single number becomes a float. Other text, such as a file name (which may contain
+        spaces), is returned unchanged.
+        """
+        if not isinstance(v, str):
+            return v
+        values = FortranUtils.replace_fortran_scientific_notation(v.split())
+        try:
+            capacities = [float(value) for value in values]
+        except ValueError:
+            return v
+        return capacities[0] if len(capacities) == 1 else capacities or v
+
     @field_validator("orientation", mode="before")
     @classmethod
     def _orientation_validator(cls, v) -> Orientation:
         return enum_value_parser(v, Orientation)
+
+    @model_validator(mode="after")
+    def check_list_length_capacity(self):
+        """Validates that a list of capacities has max(1, numstages) values."""
+        if isinstance(self.capacity, list):
+            validate_correct_length(
+                {"capacity": self.capacity, "numstages": self.numstages or 0},
+                "capacity",
+                length_name="numstages",
+                min_length=1,
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_that_controlside_is_provided_when_numstages_is_provided(self):
@@ -822,14 +854,18 @@ class Pump(Structure):
 
     @model_validator(mode="after")
     def check_list_lengths_head_and_reductionfactor(self):
-        """Validates that the lengths of the head and reductionfactor fields are as expected."""
-        validate_correct_length(
-            self.model_dump(),
-            "head",
-            "reductionfactor",
-            length_name="numreductionlevels",
-            list_required_with_length=True,
-        )
+        """Validates that the lengths of the head and reductionfactor fields are as expected.
+
+        The kernel ignores both fields when numreductionlevels is 0, so they are not checked then.
+        """
+        if self.numreductionlevels:
+            validate_correct_length(
+                self.model_dump(),
+                "head",
+                "reductionfactor",
+                length_name="numreductionlevels",
+                list_required_with_length=True,
+            )
         return self
 
 

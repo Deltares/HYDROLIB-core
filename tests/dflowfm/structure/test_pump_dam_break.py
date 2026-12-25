@@ -6,7 +6,14 @@ from unittest.mock import MagicMock
 import pytest
 
 from hydrolib.core.dflowfm.ini.parser import Parser, ParserConfig
-from hydrolib.core.dflowfm.structure import Dambreak, Orientation, Pump, Structure
+from hydrolib.core.dflowfm.structure import (
+    Dambreak,
+    Orientation,
+    Pump,
+    Structure,
+    StructureModel,
+)
+from hydrolib.core.dflowfm.tim.models import TimModel
 from tests.dflowfm.structure.test_structure import create_structure_values, uniqueid_str
 from tests.utils import WrapperTest, create_temp_file
 
@@ -743,6 +750,127 @@ class TestPump:
         )
 
         assert expected_message in str(error.value)
+
+    @pytest.mark.parametrize("numreductionlevels", [None, 0])
+    def test_reduction_table_is_not_checked_without_reduction_levels(
+        self, numreductionlevels
+    ):
+        """D-HYDRO writes one head and one reductionFactor value next to
+        numReductionLevels = 0. The kernel ignores them, so the pump must load."""
+        pump = Pump(
+            **self._create_required_pump_values(),
+            numreductionlevels=numreductionlevels,
+            head="0.0000000e+000",
+            reductionfactor="1.0000000e+000",
+        )
+
+        assert pump.numreductionlevels == numreductionlevels
+        assert pump.head == [0.0]
+        assert pump.reductionfactor == [1.0]
+
+    @pytest.mark.parametrize(
+        "capacity",
+        [
+            pytest.param("0.1 1 1.5", id="string"),
+            pytest.param("  0.1\t1   1.5 ", id="string with mixed whitespace"),
+            pytest.param("1d-1 1 1.5D0", id="Fortran exponents"),
+            pytest.param([0.1, 1, 1.5], id="list"),
+        ],
+    )
+    def test_staged_pump_accepts_one_capacity_per_stage(self, capacity):
+        pump = Pump(**self._create_staged_pump_values(3), capacity=capacity)
+
+        assert pump.capacity == [0.1, 1.0, 1.5]
+
+    @pytest.mark.parametrize(
+        "numstages,capacity",
+        [
+            pytest.param(3, "0.1 1", id="too few"),
+            pytest.param(3, [0.1, 1, 1.5, 2], id="too many"),
+            pytest.param(1, "0.1 1", id="two values for one stage"),
+            pytest.param(0, "0.1 1", id="two values for zero stages"),
+            pytest.param(None, "0.1 1", id="two values without numStages"),
+            pytest.param(3, [], id="empty list"),
+        ],
+    )
+    def test_wrong_number_of_capacities_raises(self, numstages, capacity):
+        with pytest.raises(ValueError) as error:
+            Pump(**self._create_staged_pump_values(numstages), capacity=capacity)
+
+        expected_message = (
+            "Number of values for capacity should be equal to the numstages value"
+            " (and at least 1)."
+        )
+        assert expected_message in str(error.value)
+
+    @pytest.mark.parametrize("numstages", [None, 0, 1, 3])
+    def test_single_capacity_stays_a_number(self, numstages):
+        pump = Pump(**self._create_staged_pump_values(numstages), capacity="2.34")
+
+        assert pump.capacity == pytest.approx(2.34)
+
+    @pytest.mark.parametrize("capacity", ["1d-1", "1.0D-1", "1.0e-1"])
+    def test_single_capacity_accepts_exponents(self, capacity):
+        pump = Pump(**self._create_staged_pump_values(1), capacity=capacity)
+
+        assert pump.capacity == pytest.approx(0.1)
+
+    def test_capacity_file_name_with_spaces_is_not_split(self, tmp_path):
+        tim_file = tmp_path / "1 2 3.tim"
+        tim_file.write_text("0.0 1.0\n10.0 2.0\n")
+
+        pump = Pump(**self._create_staged_pump_values(3), capacity=str(tim_file))
+
+        assert isinstance(pump.capacity, TimModel)
+        assert pump.capacity.filepath == tim_file
+
+    def test_staged_pump_roundtrip(self, tmp_path):
+        """Six capacities are read, written on one line and read again."""
+        path = tmp_path / "structures.ini"
+        path.write_text(inspect.cleandoc("""
+                [General]
+                fileVersion           = 3.00
+                fileType              = structure
+
+                [Structure]
+                id                    = pump_id
+                type                  = pump
+                branchId              = branch
+                chainage              = 3.0
+                orientation           = positive
+                controlSide           = suctionSide
+                numStages             = 6
+                capacity              = 1.000 2.000 3.000 4.000 5.000 6.000
+                startLevelSuctionSide = 1 2 3 4 5 6
+                stopLevelSuctionSide  = 0 1 2 3 4 5
+                numReductionLevels    = 0
+                head                  = 0.0000000e+000
+                reductionFactor       = 1.0000000e+000
+                """))
+        capacities = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+
+        model = StructureModel(filepath=path)
+        assert model.structure[0].capacity == capacities
+
+        saved = tmp_path / "saved.ini"
+        model.save(filepath=saved)
+
+        line = next(
+            line for line in saved.read_text().splitlines() if "capacity" in line
+        )
+        assert [float(v) for v in line.split("=")[1].split()] == capacities
+        assert StructureModel(filepath=saved).structure[0].capacity == capacities
+
+    def _create_staged_pump_values(self, numstages) -> dict:
+        levels = list(range(numstages or 0)) or None
+        values = dict(
+            numstages=numstages,
+            controlside="suctionSide",
+            startlevelsuctionside=levels,
+            stoplevelsuctionside=levels,
+        )
+        values.update(create_structure_values("pump"))
+        return values
 
     def _create_required_pump_values(self) -> dict:
         pump_values = dict(
