@@ -719,7 +719,7 @@ class Pump(Structure):
     controlside: Optional[str] = Field(None, alias="controlSide")
     numstages: Optional[int] = Field(None, alias="numStages")
     capacity: Annotated[
-        Union[float, RealTime, TimModel, ForcingModel, List[float]],
+        float | RealTime | TimModel | ForcingModel | List[float],
         BeforeValidator(load_model),
     ] = Field(alias="capacity")
 
@@ -761,6 +761,9 @@ class Pump(Structure):
         A single number becomes a float. Other text, such as a file name (which may contain
         spaces), is returned unchanged.
         """
+        if isinstance(v, list):
+            # Repeated `capacity` keys in a file arrive as a list of strings.
+            return FortranUtils.replace_fortran_scientific_notation(v)
         if not isinstance(v, str):
             return v
         values = FortranUtils.replace_fortran_scientific_notation(v.split())

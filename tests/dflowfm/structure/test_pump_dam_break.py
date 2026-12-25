@@ -775,6 +775,7 @@ class TestPump:
             pytest.param("  0.1\t1   1.5 ", id="string with mixed whitespace"),
             pytest.param("1d-1 1 1.5D0", id="Fortran exponents"),
             pytest.param([0.1, 1, 1.5], id="list"),
+            pytest.param(["1d-1", "1", "1.5D0"], id="list of strings"),
         ],
     )
     def test_staged_pump_accepts_one_capacity_per_stage(self, capacity):
@@ -794,8 +795,11 @@ class TestPump:
         ],
     )
     def test_wrong_number_of_capacities_raises(self, numstages, capacity):
+        values = self._create_staged_pump_values(numstages)
+        values["capacity"] = capacity
+
         with pytest.raises(ValueError) as error:
-            Pump(**self._create_staged_pump_values(numstages), capacity=capacity)
+            Pump(**values)
 
         expected_message = (
             "Number of values for capacity should be equal to the numstages value"
