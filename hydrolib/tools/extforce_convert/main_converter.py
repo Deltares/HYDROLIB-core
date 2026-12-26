@@ -748,6 +748,16 @@ def _remove_legacy_file(file: Path) -> None:
     file.unlink()
 
 
+def _clean_batch(pending_cleanup: dict[Path, Path], suppress_errors: bool) -> None:
+    """Report cleanup errors per model and continue with the remaining paths."""
+    for file, path in pending_cleanup.items():
+        try:
+            _remove_legacy_file(file)
+        except OSError as e:
+            if not suppress_errors:
+                print(f"Error processing {path}: {e}")
+
+
 def recursive_converter(
     root_dir: PathOrStr,
     backup: bool = True,
@@ -775,31 +785,26 @@ def recursive_converter(
 
     if not mdu_files:
         print("No .mdu files found in the specified directory.")
-    else:
-        print(f"Found {len(mdu_files)} .mdu files. Starting conversion...")
+        return
 
-        # Several MDUs can share an input. Keep only the paths, not the loaded models.
-        pending_cleanup: dict[Path, Path] | None = {} if remove_legacy else None
-        for path in tqdm(mdu_files, desc="Converting files"):
-            try:
-                converter = ExternalForcingConverter.from_mdu(
-                    path, debug=debug, recurse=recurse
-                )
-                _, _ = converter.update()
-                converter.save(backup=backup)
-                if pending_cleanup is not None:
-                    for file in converter._files_to_remove():
-                        pending_cleanup[file] = path
-            except Exception as e:
-                # The failed model may still reference any of the collected files.
-                pending_cleanup = None
-                if not suppress_errors:
-                    print(f"Error processing {path}: {e}")
+    print(f"Found {len(mdu_files)} .mdu files. Starting conversion...")
+    # Several MDUs can share an input. Keep only the paths, not the loaded models.
+    pending_cleanup: dict[Path, Path] | None = {} if remove_legacy else None
+    for path in tqdm(mdu_files, desc="Converting files"):
+        try:
+            converter = ExternalForcingConverter.from_mdu(
+                path, debug=debug, recurse=recurse
+            )
+            converter.update()
+            converter.save(backup=backup)
+            if pending_cleanup is not None:
+                for file in converter._files_to_remove():
+                    pending_cleanup[file] = path
+        except Exception as e:
+            # The failed model may still reference any of the collected files.
+            pending_cleanup = None
+            if not suppress_errors:
+                print(f"Error processing {path}: {e}")
 
-        if pending_cleanup:
-            for file, path in pending_cleanup.items():
-                try:
-                    _remove_legacy_file(file)
-                except OSError as e:
-                    if not suppress_errors:
-                        print(f"Error processing {path}: {e}")
+    if pending_cleanup:
+        _clean_batch(pending_cleanup, suppress_errors)
