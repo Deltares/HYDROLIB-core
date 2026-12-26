@@ -4,7 +4,10 @@ import pytest
 
 from hydrolib.core.dflowfm.bc.models import ForcingModel
 from hydrolib.core.dflowfm.ext.models import ExtModel
-from hydrolib.tools.extforce_convert.main_converter import ExternalForcingConverter
+from hydrolib.tools.extforce_convert.main_converter import (
+    ExternalForcingConverter,
+    recursive_converter,
+)
 
 MDU_TEMPLATE = """\
 [General]
@@ -181,6 +184,62 @@ class TestInifieldOnly:
         converter.clean()
 
         assert not (tmp_path / "inifield.ini").exists()
+
+
+class TestSharedInifield:
+    @pytest.fixture
+    def shared_models(self, tmp_path):
+        shared = tmp_path / "shared" / "inifield.ini"
+        shared.parent.mkdir()
+        shared.write_text(INIFIELD)
+        models = []
+        for name in ("a", "b"):
+            folder = tmp_path / name
+            folder.mkdir()
+            mdu = folder / "model.mdu"
+            mdu.write_text(
+                MDU_TEMPLATE.format(
+                    inifield="IniFieldFile = ../shared/inifield.ini\n", extforce=""
+                )
+            )
+            models.append(mdu)
+        return shared, models
+
+    @pytest.mark.parametrize("remove_legacy", [True, False])
+    def test_both_models_are_converted(
+        self, tmp_path, shared_models, remove_legacy, capsys
+    ):
+        shared, models = shared_models
+
+        recursive_converter(tmp_path, backup=False, remove_legacy=remove_legacy)
+
+        assert "Error processing" not in capsys.readouterr().out
+        for mdu in models:
+            assert "inifieldfile" not in mdu.read_text().lower()
+            blocks = _spatial_blocks(mdu.parent / "new-external-forcing.ext")
+            assert [block.quantity for block in blocks] == [
+                "waterlevel",
+                "frictionCoefficient",
+                "frictionCoefficient",
+            ]
+        assert shared.exists() is not remove_legacy
+
+    @pytest.mark.parametrize("suppress_errors", [True, False])
+    def test_failed_conversion_keeps_shared_input(
+        self, tmp_path, shared_models, suppress_errors, capsys
+    ):
+        shared, (valid, broken) = shared_models
+        with broken.open("a") as f:
+            f.write("ExtForceFile = missing.ext\n")
+
+        recursive_converter(
+            tmp_path, backup=False, remove_legacy=True, suppress_errors=suppress_errors
+        )
+
+        assert ("Error processing" in capsys.readouterr().out) is not suppress_errors
+        assert "inifieldfile" not in valid.read_text().lower()
+        assert "inifieldfile" in broken.read_text().lower()
+        assert shared.read_text() == INIFIELD
 
 
 class TestInifieldWithOldAndNewExt:

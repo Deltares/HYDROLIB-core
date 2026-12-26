@@ -231,8 +231,13 @@ converter.clean()
 
 ```python
 from hydrolib.tools.extforce_convert.main_converter import recursive_converter
-recursive_converter(root_dir="path/to/projects", remove_legacy=True)  # clean() is called per MDU
+recursive_converter(root_dir="path/to/projects", remove_legacy=True)
 ```
+
+Batch conversion removes each legacy path once, after all MDUs have been saved.
+If any conversion fails, the batch keeps the legacy files so a failed model can
+still use shared inputs. Calling `clean()` on a single converter removes its
+legacy files immediately, even if another MDU references them.
 
 Recommendations and cautions
 - Review `converter.legacy_files` and the console output to ensure none of the files are still needed by other workflows.
