@@ -615,16 +615,17 @@ class ExternalForcingConverter:
             if path.is_file():
                 backup_file(path)
 
-    def clean(self):
-        """Clean the directory from the old external forcing file, the inifield file and the time file."""
-        if len(self.legacy_files) > 0:
-            # blocks can share a file, so it is listed once per block
-            for file in dict.fromkeys(self.legacy_files):
-                print(f"Removing legacy file:{file}")
-                file.unlink()
-
+    def _files_to_remove(self) -> list[Path]:
+        """Collect obsolete paths without deleting inputs shared by other models."""
+        files = self.legacy_files.copy()
         if not self.un_supported_quantities and self.extold_model.filepath is not None:
-            self.extold_model.filepath.unlink()
+            files.append(self.extold_model.filepath)
+        return list(dict.fromkeys(files))
+
+    def clean(self):
+        """Remove legacy files immediately after a single model conversion."""
+        for file in self._files_to_remove():
+            _remove_legacy_file(file)
 
     @classmethod
     def from_mdu(
@@ -742,6 +743,11 @@ class ExternalForcingConverter:
             print(f"* {self.ext_model.filepath}")
 
 
+def _remove_legacy_file(file: Path) -> None:
+    print(f"Removing legacy file:{file}")
+    file.unlink()
+
+
 def recursive_converter(
     root_dir: PathOrStr,
     backup: bool = True,
@@ -756,7 +762,8 @@ def recursive_converter(
         root_dir: Directory to recursively find and convert .mdu files in.
         backup (bool, optional): Create a backup of each file that will be overwritten.
         suppress_errors (bool, optional): Suppress errors during conversion.
-        remove_legacy (bool, optional): Remove legacy/old files (e.g. .tim) after conversion. Defaults to False.
+        remove_legacy (bool, optional): Remove legacy files only after all models
+            have been converted successfully. Defaults to False.
         debug (bool, Optional):
                 Enable debug mode. In debug mode unsupported quantities will be skipped and not raise an error.
                 Defaults to False.
@@ -771,6 +778,8 @@ def recursive_converter(
     else:
         print(f"Found {len(mdu_files)} .mdu files. Starting conversion...")
 
+        # Several MDUs can share an input. Keep only the paths, not the loaded models.
+        pending_cleanup: dict[Path, Path] | None = {} if remove_legacy else None
         for path in tqdm(mdu_files, desc="Converting files"):
             try:
                 converter = ExternalForcingConverter.from_mdu(
@@ -778,8 +787,19 @@ def recursive_converter(
                 )
                 _, _ = converter.update()
                 converter.save(backup=backup)
-                if remove_legacy:
-                    converter.clean()
+                if pending_cleanup is not None:
+                    for file in converter._files_to_remove():
+                        pending_cleanup[file] = path
             except Exception as e:
+                # The failed model may still reference any of the collected files.
+                pending_cleanup = None
                 if not suppress_errors:
                     print(f"Error processing {path}: {e}")
+
+        if pending_cleanup:
+            for file, path in pending_cleanup.items():
+                try:
+                    _remove_legacy_file(file)
+                except OSError as e:
+                    if not suppress_errors:
+                        print(f"Error processing {path}: {e}")

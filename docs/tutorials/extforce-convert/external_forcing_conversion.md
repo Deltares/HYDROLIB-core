@@ -104,6 +104,12 @@ This option is independent of `--dir`: `--dir` searches subdirectories for `.mdu
 **Syntax**: `--remove-legacy-files` or `-r`  
 Deletes old/legacy files (e.g., `.tim`) after successfully converting them to the new format. Default is `False`.
 
+With `-d`, cleanup waits until all models in the directory tree have been saved.
+If any conversion fails, all legacy files are kept. With `-m`, cleanup runs
+immediately for that model. If several models share an `IniFieldFile`, run
+`-d` on a directory containing all of them or omit `-r` and remove the shared
+file manually after converting the last model.
+
 ---
 
 ### `--path-style {unix,windows}`
