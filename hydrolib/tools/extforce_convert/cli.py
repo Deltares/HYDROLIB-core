@@ -180,8 +180,8 @@ def _get_parser() -> argparse.ArgumentParser:
         dest="path_style",
         default=None,
         type=lambda s: PathStyle(s),
-        help="Handle absolute paths in input files according to the specified style (unix/windows)."
-        "Use this when converting models with unix paths on Windows or windows paths on Unix.",
+        help="Interpret absolute paths using the specified style for the model "
+        "passed to --mdufile or every model found by --dir.",
     )
     return parser
 
@@ -245,6 +245,7 @@ def main(args=None):
             remove_legacy=args.remove_legacy,
             debug=args.debug_mode,
             recurse=args.recurse,
+            path_style=args.path_style,
         )
     else:
         print("Error: no input specified. Use one of --mdufile or --dir.")

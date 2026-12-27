@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from hydrolib.core import __version__
+from hydrolib.core.base.utils import PathStyle
 from hydrolib.tools.extforce_convert.cli import ExternalForcingConverter, main
 
 
@@ -94,6 +95,25 @@ def test_mdufile_ok(monkeypatch, capsys, input_files_dir: Path):
         in captured.out
     )
     assert "The new files are saved." in captured.out
+
+
+@pytest.mark.parametrize("style", [None, PathStyle.UNIXLIKE, PathStyle.WINDOWSLIKE])
+def test_dir_forwards_path_style_to_every_model(tmp_path, style):
+    models = [tmp_path / "first.mdu", tmp_path / "nested" / "second.mdu"]
+    for model in models:
+        model.parent.mkdir(exist_ok=True)
+        model.touch()
+    args = ["--dir", str(tmp_path)]
+    if style is not None:
+        args.extend(["--path-style", style.value])
+
+    with patch.object(ExternalForcingConverter, "from_mdu") as from_mdu:
+        from_mdu.return_value.update.return_value = (None, None)
+        main(args)
+
+    assert sorted(call.args[0] for call in from_mdu.call_args_list) == sorted(models)
+    for call in from_mdu.call_args_list:
+        assert call.kwargs.get("path_style") is style
 
 
 class TestGetParser:

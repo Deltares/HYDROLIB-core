@@ -108,7 +108,10 @@ Deletes old/legacy files (e.g., `.tim`) after successfully converting them to th
 
 ### `--path-style {unix,windows}`
 **Syntax**: `--path-style unix` or `--path-style windows`  
-Handle absolute paths in input files according to the specified style. Use this when converting models with Unix paths on Windows, or with Windows paths on Unix.
+Use this option when converting models with Unix paths on Windows, or with Windows
+paths on Unix. The selected style applies to absolute paths in the model passed to
+`--mdufile` or every model found by `--dir`. By default, the converter uses the
+current operating system's path style.
 
 ---
 
