@@ -1424,6 +1424,12 @@ class Bridge(Structure):
             FlowDirection.allowedvaluestext, alias="allowedFlowdir"
         )
 
+        pillarwidth: Optional[str] = Field(
+            "Total width of the bridge pillars [m].", alias="pillarWidth"
+        )
+        formfactor: Optional[str] = Field(
+            "Form factor of the bridge pillars [-].", alias="formFactor"
+        )
         csdefid: Optional[str] = Field(
             "Id of Cross-Section Definition.", alias="csDefId"
         )
@@ -1453,18 +1459,43 @@ class Bridge(Structure):
     type: Literal["bridge"] = Field("bridge", alias="type")
     allowedflowdir: FlowDirection = Field(alias="allowedFlowdir")
 
-    csdefid: str = Field(alias="csDefId")
-    shift: float
-    inletlosscoeff: float = Field(alias="inletLossCoeff")
-    outletlosscoeff: float = Field(alias="outletLossCoeff")
-    frictiontype: FrictionType = Field(alias="frictionType")
-    friction: float
-    length: float
+    pillarwidth: Optional[float] = Field(None, alias="pillarWidth")
+    formfactor: Optional[float] = Field(None, alias="formFactor")
+    csdefid: Optional[str] = Field(None, alias="csDefId")
+    shift: Optional[float] = None
+    inletlosscoeff: Optional[float] = Field(None, alias="inletLossCoeff")
+    outletlosscoeff: Optional[float] = Field(None, alias="outletLossCoeff")
+    frictiontype: Optional[FrictionType] = Field(None, alias="frictionType")
+    friction: Optional[float] = None
+    length: Optional[float] = None
 
     @field_validator("frictiontype", mode="before")
     @classmethod
-    def _frictiontype_validator(cls, v) -> FrictionType:
-        return enum_value_parser(v, FrictionType)
+    def _frictiontype_validator(cls, v) -> Optional[FrictionType]:
+        return enum_value_parser(v, FrictionType) if v is not None else None
+
+    @model_validator(mode="after")
+    def validate_bridge_definitions(self):
+        """Require a pillar definition, an abutment definition, or both."""
+        if (self.pillarwidth is None) != (self.formfactor is None):
+            raise ValueError("Specify pillarWidth and formFactor together.")
+        if self.pillarwidth is None and str_is_empty_or_none(self.csdefid):
+            raise ValueError(
+                "A bridge requires a pillar definition or an abutment with csDefId."
+            )
+        validate_required_fields(
+            self.model_dump(by_alias=True),
+            "shift",
+            "inletLossCoeff",
+            "outletLossCoeff",
+            "frictionType",
+            "friction",
+            "length",
+            conditional_field_name="csDefId",
+            conditional_value=None,
+            comparison_func=ne,
+        )
+        return self
 
 
 # First structure file version with `locationFile`, which replaced `polylineFile`.

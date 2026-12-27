@@ -17,6 +17,7 @@ from hydrolib.core.dflowfm.structure.models import (
     LongCulvert,
     Orifice,
     Structure,
+    StructureModel,
     Weir,
 )
 from tests.dflowfm.structure.test_structure import (
@@ -189,13 +190,94 @@ class TestBridge:
 
         document = parser.finalize()
 
-        expected_message = "7 validation errors for WrapperTest[Bridge]"
-        with pytest.raises(ValueError) as exc_err:
-            wrapper = WrapperTest[Bridge].model_validate({"val": document.sections[0]})
-            bridge = wrapper.val
-        assert expected_message in str(exc_err.value)
+        with pytest.raises(ValidationError, match="pillar definition or an abutment"):
+            WrapperTest[Bridge].model_validate({"val": document.sections[0]})
 
-        assert "bridge" not in locals()  # Bridge structure should not have been created
+    _pillar = {"pillarWidth": 20.0, "formFactor": 0.2}
+    _abutment = {
+        "csDefId": "W_980.1S_0",
+        "shift": 0.0,
+        "inletLossCoeff": 0.0,
+        "outletLossCoeff": 1.0,
+        "frictionType": "Strickler",
+        "friction": 70.0,
+        "length": 9.75,
+    }
+
+    @pytest.mark.parametrize(
+        "bridge_id, definition",
+        [
+            ("Bridge_B2", _abutment),
+            ("Bridge_B10", _pillar),
+            ("Bridge_B11", _pillar | _abutment),
+        ],
+    )
+    def test_bridge_roundtrip(self, tmp_path, bridge_id, definition):
+        source = tmp_path / "structures.ini"
+        source.write_text(
+            "[General]\nfileVersion = 3.01\nfileType = structure\n\n"
+            f"[Structure]\nid = {bridge_id}\ntype = bridge\n"
+            "branchId = B1\nchainage = 104.184\nallowedFlowDir = both\n"
+            + "".join(f"{key} = {value}\n" for key, value in definition.items()),
+            encoding="utf-8",
+        )
+        model = StructureModel(source)
+        output = tmp_path / "saved.ini"
+        model.save(filepath=output)
+        text = output.read_text(encoding="utf-8")
+
+        for bridge in (model.structure[0], StructureModel(output).structure[0]):
+            assert isinstance(bridge, Bridge)
+            assert bridge.id == bridge_id
+            for key in self._pillar | self._abutment:
+                assert getattr(bridge, key.lower()) == definition.get(key)
+        for key in ("pillarWidth", "formFactor", "csDefId"):
+            assert (key in text) == (key in definition)
+
+    def test_pillar_bridge_with_friction_but_no_cross_section(self):
+        bridge = Bridge(
+            **create_structure_values("bridge"),
+            allowedflowdir="both",
+            pillarwidth=2.0,
+            formfactor=1.5,
+            frictiontype="Strickler",
+            friction=70.0,
+        )
+        assert bridge.csdefid is None
+        assert bridge.frictiontype == FrictionType.strickler
+        assert bridge.friction == 70.0
+
+    def test_abutment_without_cross_section(self):
+        abutment = self._abutment.copy()
+        del abutment["csDefId"]
+        with pytest.raises(ValidationError, match="csDefId"):
+            Bridge(
+                **create_structure_values("bridge"), allowedflowdir="both", **abutment
+            )
+
+    @pytest.mark.parametrize("pillar", [{"pillarwidth": 2.0}, {"formfactor": 1.5}])
+    @pytest.mark.parametrize("abutment", [{}, _abutment])
+    def test_bridge_requires_both_pillar_fields(self, pillar, abutment):
+        with pytest.raises(ValidationError, match="pillarWidth and formFactor"):
+            Bridge(
+                **create_structure_values("bridge"),
+                allowedflowdir="both",
+                **pillar,
+                **abutment,
+            )
+
+    @pytest.mark.parametrize("missing", [key for key in _abutment if key != "csDefId"])
+    @pytest.mark.parametrize("pillar", [{}, _pillar])
+    def test_bridge_requires_complete_abutment_with_csdefid(self, missing, pillar):
+        abutment = self._abutment.copy()
+        del abutment[missing]
+        with pytest.raises(ValidationError, match=missing):
+            Bridge(
+                **create_structure_values("bridge"),
+                allowedflowdir="both",
+                **pillar,
+                **abutment,
+            )
 
 
 class TestDambreakAlgorithm:

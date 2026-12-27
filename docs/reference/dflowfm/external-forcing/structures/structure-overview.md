@@ -605,18 +605,25 @@ flowchart TD
 
 #### Bridge (type = bridge)
 
+A bridge requires a pillar definition, an abutment definition, or both.
+For pillars, supply both `pillarWidth` (in metres) and `formFactor` (dimensionless).
+For abutments, supply `csDefId` together with `shift`, `inletLossCoeff`,
+`outletLossCoeff`, `frictionType`, `friction` and `length`.
+
 ```
 class Bridge(Structure):
     type: Literal["bridge"] = Field("bridge", alias="type")
     allowedflowdir: FlowDirection = Field(alias="allowedFlowdir")
 
-    csdefid: str = Field(alias="csDefId")
-    shift: float
-    inletlosscoeff: float = Field(alias="inletLossCoeff")
-    outletlosscoeff: float = Field(alias="outletLossCoeff")
-    frictiontype: FrictionType = Field(alias="frictionType")
-    friction: float
-    length: float
+    pillarwidth: Optional[float] = Field(None, alias="pillarWidth")
+    formfactor: Optional[float] = Field(None, alias="formFactor")
+    csdefid: Optional[str] = Field(None, alias="csDefId")
+    shift: Optional[float] = None
+    inletlosscoeff: Optional[float] = Field(None, alias="inletLossCoeff")
+    outletlosscoeff: Optional[float] = Field(None, alias="outletLossCoeff")
+    frictiontype: Optional[FrictionType] = Field(None, alias="frictionType")
+    friction: Optional[float] = None
+    length: Optional[float] = None
 ```
 
 #### File-level models
