@@ -6,7 +6,14 @@ from unittest.mock import MagicMock
 import pytest
 
 from hydrolib.core.dflowfm.ini.parser import Parser, ParserConfig
-from hydrolib.core.dflowfm.structure import Dambreak, Orientation, Pump, Structure
+from hydrolib.core.dflowfm.structure import (
+    Dambreak,
+    Orientation,
+    Pump,
+    Structure,
+    StructureModel,
+)
+from hydrolib.core.dflowfm.tim.models import TimModel
 from tests.dflowfm.structure.test_structure import create_structure_values, uniqueid_str
 from tests.utils import WrapperTest, create_temp_file
 
@@ -127,6 +134,73 @@ class TestDambreak:
     def test_given_valid_values_creates_dambreak(self, valid_dambreak_values: dict):
         dambreak = Dambreak(**valid_dambreak_values)
         self.validate_valid_default_dambreak(dambreak)
+
+    @pytest.mark.parametrize("algorithm", [1, 2, 3])
+    def test_roundtrip_without_custom_water_levels(self, tmp_path, algorithm):
+        source = tmp_path / "input.ini"
+        text = f"""[Structure]
+id = dam
+type = dambreak
+numCoordinates = 2
+xCoordinates = 0 1
+yCoordinates = 0 1
+startLocationX = 1
+startLocationY = 2
+algorithm = {algorithm}
+crestLevelIni = 0.4
+t0 = 0
+"""
+        if algorithm == 2:
+            text += """breachWidthIni = 1
+crestLevelMin = 0.1
+timeToBreachToMaximumDepth = 3600
+f1 = 1.3
+f2 = 0.04
+uCrit = 0.2
+"""
+        elif algorithm == 3:
+            (tmp_path / "breach.tim").write_text("0 0.4 1\n60 0.1 2\n")
+            text += "dambreakLevelsAndWidths = breach.tim\n"
+        source.write_text(text)
+
+        model = StructureModel(source)
+        target = tmp_path / "output.ini"
+        model.save(filepath=target)
+        saved = target.read_text()
+        assert "waterLevelUpstream" not in saved
+        assert "waterLevelDownstream" not in saved
+        reloaded = StructureModel(target).structure[0]
+        assert reloaded.algorithm == algorithm
+        assert reloaded.f1 == (1.3 if algorithm == 2 else None)
+        if algorithm == 3:
+            assert isinstance(reloaded.dambreaklevelsandwidths, TimModel)
+            assert reloaded.dambreaklevelsandwidths.filepath.name == "breach.tim"
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "breachwidthini",
+            "crestlevelmin",
+            "timetobreachtomaximumdepth",
+            "f1",
+            "f2",
+            "ucrit",
+        ],
+    )
+    def test_algorithm_two_requires_breach_parameters(
+        self, valid_dambreak_values, field
+    ):
+        valid_dambreak_values["algorithm"] = 2
+        del valid_dambreak_values[field]
+        with pytest.raises(ValueError, match=f"(?i){field}"):
+            Dambreak(**valid_dambreak_values)
+
+    @pytest.mark.parametrize("side", ["upstream", "downstream"])
+    def test_custom_water_level_on_one_side(self, valid_dambreak_values, side):
+        valid_dambreak_values["algorithm"] = 2
+        del valid_dambreak_values[f"waterlevel{side}nodeid"]
+        dambreak = Dambreak(**valid_dambreak_values)
+        assert getattr(dambreak, f"waterlevel{side}nodeid") is None
 
     def test_given_structure_text_with_num_x_y_coordinates_parses_structure(self):
 
@@ -430,13 +504,6 @@ class TestDambreak:
                     dict(
                         waterleveldownstreamnodeid="aDownstreamNodeId",
                         waterlevelupstreamnodeid=None,
-                    ),
-                    DambreakTestCases.check_upstream_waterlevel_location_err,
-                    id="No upstream water level locations specified",
-                ),
-                pytest.param(
-                    dict(
-                        waterleveldownstreamnodeid="aDownstreamNodeId",
                         waterlevelupstreamlocationx=1.2,
                     ),
                     DambreakTestCases.check_upstream_waterlevel_location_err,
@@ -445,6 +512,7 @@ class TestDambreak:
                 pytest.param(
                     dict(
                         waterleveldownstreamnodeid="aDownstreamNodeId",
+                        waterlevelupstreamnodeid=None,
                         waterlevelupstreamlocationy=2.3,
                     ),
                     DambreakTestCases.check_upstream_waterlevel_location_err,
@@ -482,13 +550,6 @@ class TestDambreak:
                     dict(
                         waterlevelupstreamnodeid="anUpstreamNodeId",
                         waterleveldownstreamnodeid=None,
-                    ),
-                    DambreakTestCases.check_downstream_waterlevel_location_err,
-                    id="No downstream water level locations specified",
-                ),
-                pytest.param(
-                    dict(
-                        waterlevelupstreamnodeid="anUpstreamNodeId",
                         waterleveldownstreamlocationx=3.4,
                     ),
                     DambreakTestCases.check_downstream_waterlevel_location_err,
@@ -497,6 +558,7 @@ class TestDambreak:
                 pytest.param(
                     dict(
                         waterlevelupstreamnodeid="anUpstreamNodeId",
+                        waterleveldownstreamnodeid=None,
                         waterleveldownstreamlocationy=4.5,
                     ),
                     DambreakTestCases.check_downstream_waterlevel_location_err,

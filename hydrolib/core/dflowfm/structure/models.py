@@ -1276,13 +1276,15 @@ class Dambreak(Structure):
     algorithm: DambreakAlgorithm = Field(alias="algorithm")
 
     crestlevelini: float = Field(alias="crestLevelIni")
-    breachwidthini: float = Field(alias="breachWidthIni")
-    crestlevelmin: float = Field(alias="crestLevelMin")
+    breachwidthini: Optional[float] = Field(None, alias="breachWidthIni")
+    crestlevelmin: Optional[float] = Field(None, alias="crestLevelMin")
     t0: float = Field(alias="t0")
-    timetobreachtomaximumdepth: float = Field(alias="timeToBreachToMaximumDepth")
-    f1: float = Field(alias="f1")
-    f2: float = Field(alias="f2")
-    ucrit: float = Field(alias="uCrit")
+    timetobreachtomaximumdepth: Optional[float] = Field(
+        None, alias="timeToBreachToMaximumDepth"
+    )
+    f1: Optional[float] = Field(None, alias="f1")
+    f2: Optional[float] = Field(None, alias="f2")
+    ucrit: Optional[float] = Field(None, alias="uCrit")
     waterlevelupstreamlocationx: Optional[float] = Field(
         None, alias="waterLevelUpstreamLocationX"
     )
@@ -1363,6 +1365,22 @@ class Dambreak(Structure):
         return field_value
 
     @model_validator(mode="after")
+    def validate_breach_parameters(self) -> "Dambreak":
+        """Require the six growth parameters for the Verheij-van der Knaap formula."""
+        validate_required_fields(
+            self.model_dump(),
+            "breachwidthini",
+            "crestlevelmin",
+            "timetobreachtomaximumdepth",
+            "f1",
+            "f2",
+            "ucrit",
+            conditional_field_name="algorithm",
+            conditional_value=DambreakAlgorithm.verheij_van_der_knaap,
+        )
+        return self
+
+    @model_validator(mode="after")
     def check_location_dambreak(self) -> "Dambreak":
         """Check location dambreak.
 
@@ -1397,10 +1415,7 @@ class Dambreak(Structure):
         y_is_given = values.get(y_key.lower()) is not None
         node_is_given = values.get(node_key.lower()) is not None
 
-        if not (
-            (x_is_given and y_is_given and not node_is_given)
-            or (node_is_given and not x_is_given and not y_is_given)
-        ):
+        if x_is_given != y_is_given or (node_is_given and x_is_given):
             raise ValueError(
                 f"Either `{node_key}` should be specified or `{x_key}` and `{y_key}`."
             )
