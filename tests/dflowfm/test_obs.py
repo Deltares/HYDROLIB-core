@@ -20,6 +20,11 @@ class TestObservationPointGeneral:
 
 
 class TestObservationPoint:
+    @pytest.mark.parametrize("name", [None, "", "  \t"])
+    def test_rejects_blank_name(self, name):
+        with pytest.raises(ValidationError, match="Name cannot be empty"):
+            ObservationPoint(name=name, x=1, y=2)
+
     def test_create_observationpoint(self):
         obsvalues = _create_observation_point_values()
         obspoint = ObservationPoint(**obsvalues)
@@ -93,6 +98,38 @@ class TestObservationPointAliasInput:
 
 
 class TestObservationPointModel:
+    @pytest.mark.parametrize("line", ["name =", "name =   \t", "name = # comment"])
+    def test_rejects_explicit_blank_name(self, tmp_path, line):
+        path = tmp_path / "stations_obs.ini"
+        path.write_text(f"[ObservationPoint]\n{line}\nx = 1\ny = 2\n")
+        with pytest.raises(ValidationError, match="Name cannot be empty"):
+            ObservationPointModel(path)
+
+    def test_omitted_name_keeps_default(self, tmp_path):
+        path = tmp_path / "stations_obs.ini"
+        path.write_text("[ObservationPoint]\nx = 1\ny = 2\n")
+        assert ObservationPointModel(path).observationpoint[0].name == "id"
+
+    def test_rejects_duplicate_names_at_different_locations(self, tmp_path):
+        path = tmp_path / "stations_obs.ini"
+        path.write_text(
+            "[ObservationPoint]\nname = North\nx = 1\ny = 2\n"
+            "[ObservationPoint]\nname = North\nx = 3\ny = 4\n"
+        )
+        with pytest.raises(
+            ValidationError, match="Duplicate observation point name 'North'"
+        ):
+            ObservationPointModel(path)
+
+    def test_distinct_names_can_share_coordinates(self):
+        model = ObservationPointModel(
+            observationpoint=[
+                ObservationPoint(name="North", x=1, y=2),
+                ObservationPoint(name="South", x=1, y=2),
+            ]
+        )
+        assert len(model.observationpoint) == 2
+
     def test_obspoint_file(self):
         filepath = test_data_dir / "input/dflowfm_individual_files/obsPoints_obs.ini"
         m = ObservationPointModel(filepath)

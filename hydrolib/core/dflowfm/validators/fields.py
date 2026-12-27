@@ -39,6 +39,21 @@ class CoordinateValidator(ListFieldDelimiter):
         return cls.split_string_on_delimiter(v, info)
 
 
+class _ObservationPointNameValidator(ABC):
+    """Require unique station names within one XYN or INI observation point file."""
+
+    @field_validator("points", "observationpoint", check_fields=False)
+    @classmethod
+    def _validate_unique_station_names(cls, points, info: ValidationInfo):
+        seen = set()
+        for point in points:
+            name = point.n if info.field_name == "points" else point.name
+            if name in seen:
+                raise ValueError(f"Duplicate observation point name {name!r}.")
+            seen.add(name)
+        return points
+
+
 class OperandInterpolationValidators(ABC):
     """Field validators common to every spatial-field block.
 
