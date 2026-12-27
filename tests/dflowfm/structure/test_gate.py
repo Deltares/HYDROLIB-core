@@ -234,7 +234,7 @@ class TestGate:
         return gate_values
 
 
-class TestGateCrestWidthValidator:
+class TestGateOpeningWidth:
     def test_gate_with_gateopeningwidth_less_than_crestwidth_passes(self):
         """Test that gate with gateOpeningWidth < crestWidth passes validation."""
         gate = Gate(
@@ -267,21 +267,26 @@ class TestGateCrestWidthValidator:
         assert gate.gateopeningwidth == 5.0
         assert gate.crestwidth == 5.0
 
-    def test_gate_with_gateopeningwidth_greater_than_crestwidth_raises_error(self):
-        """Test that gate with gateOpeningWidth > crestWidth raises validation error."""
-        with pytest.raises(ValueError) as exc_err:
-            Gate(
-                id="gate_id",
-                name="Gate 01",
-                branchid="branch",
-                chainage=12.5,
-                crestlevel=1.5,
-                gateloweredgelevel=0.5,
-                gateheight=2.0,
-                crestwidth=3.0,
-                gateopeningwidth=5.0,
-            )
-        assert "`gateOpeningWidth` should be smaller than or equal to `crestWidth`." in str(exc_err.value)
+    @pytest.mark.parametrize(
+        "crestwidth, opening", [(3.0, 5.0), (0.0, 1000.0), (3.0, -1.0)]
+    )
+    def test_gate_preserves_opening_width(self, tmp_path, crestwidth, opening):
+        gate = Gate(
+            id="gate_id",
+            branchid="branch",
+            chainage=12.5,
+            crestlevel=1.5,
+            gateloweredgelevel=0.5,
+            gateheight=2.0,
+            crestwidth=crestwidth,
+            gateopeningwidth=opening,
+        )
+        path = tmp_path / "structures.ini"
+        StructureModel(structure=[gate]).save(filepath=path)
+
+        reloaded = StructureModel(filepath=path).structure[0]
+        assert reloaded.crestwidth == crestwidth
+        assert reloaded.gateopeningwidth == opening
 
     def test_gate_with_default_gateopeningwidth_passes(self):
         """Test that gate with default gateOpeningWidth (0.0) passes validation."""

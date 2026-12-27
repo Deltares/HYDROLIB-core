@@ -11,6 +11,7 @@ from hydrolib.core.dflowfm.structure.models import (
     FlowDirection,
     GateOpeningHorizontalDirection,
     GeneralStructure,
+    StructureModel,
 )
 from hydrolib.core.dflowfm.tim.models import TimModel
 from tests.dflowfm.structure.test_structure import create_structure_values, uniqueid_str
@@ -614,9 +615,7 @@ class TestGeneralStructure:
         return general_structure_values
 
 
-class TestGeneralStructureCrestWidthValidator:
-    """Test the gate opening width <= crest width validator for GeneralStructure."""
-
+class TestGeneralStructureOpeningWidth:
     def test_general_structure_with_gateopeningwidth_less_than_crestwidth_passes(self):
         """Test that general structure with gateOpeningWidth < crestWidth passes validation."""
         structure = GeneralStructure(
@@ -645,19 +644,26 @@ class TestGeneralStructureCrestWidthValidator:
         assert structure.gateopeningwidth == 5.0
         assert structure.crestwidth == 5.0
 
-    def test_general_structure_with_gateopeningwidth_greater_than_crestwidth_raises(self):
-        """Test that general structure with gateOpeningWidth > crestWidth raises validation error."""
-        with pytest.raises(ValueError) as exc_err:
-            GeneralStructure(
-                id="structure_id",
-                name="structure_name",
-                branchid="branch_id",
-                chainage=1.23,
-                crestwidth=3.0,
-                gateopeningwidth=5.0,
-                crestlevel=6.0,
-            )
-        assert "`gateOpeningWidth` should be smaller than or equal to `crestWidth`." in str(exc_err.value)
+    @pytest.mark.parametrize(
+        "crestwidth, opening", [(3.0, 5.0), (0.0, 1000.0), (3.0, -1.0)]
+    )
+    def test_general_structure_preserves_opening_width(
+        self, tmp_path, crestwidth, opening
+    ):
+        structure = GeneralStructure(
+            id="structure_id",
+            branchid="branch_id",
+            chainage=1.23,
+            crestwidth=crestwidth,
+            gateopeningwidth=opening,
+            crestlevel=6.0,
+        )
+        path = tmp_path / "structures.ini"
+        StructureModel(structure=[structure]).save(filepath=path)
+
+        reloaded = StructureModel(filepath=path).structure[0]
+        assert reloaded.crestwidth == crestwidth
+        assert reloaded.gateopeningwidth == opening
 
     def test_general_structure_with_default_gateopeningwidth_passes(self):
         """Test that general structure with default gateOpeningWidth (0.0) passes validation."""
