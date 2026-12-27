@@ -5,7 +5,6 @@ structure namespace for storing the contents of an [FMModel][hydrolib.core.dflow
 
 import logging
 import warnings
-from abc import ABC
 from enum import Enum
 from operator import gt, ne
 from pathlib import Path
@@ -924,42 +923,7 @@ _LEGACY_COEFFICIENT_KEYWORDS = {
 }
 
 
-class CrestWidthValidator(ABC):
-    """Validator mixin for structures with a crest width and a gate opening width.
-
-    A plain validator mixin (not an `INIBasedModel` itself); the concrete structures
-    bring in `Structure`. Holds the shared after-validator enforcing
-    ``gateOpeningWidth <= crestWidth``. The fields stay declared on each concrete
-    structure, so every structure keeps control of its own keyword order; the
-    validator reads them via `getattr` so it is inert on any subclass that does not
-    declare both fields.
-
-    Intended to be combined with a concrete structure model, e.g.
-    ``class Gate(CrestWidthValidator, Structure): ...``.
-    """
-
-    @model_validator(mode="after")
-    def _validate_crestwidth_larger_than_gateopeningwidth(self):
-        """Validate that gateopeningwidth <= crestwidth.
-
-        Skips the check when either value is None or a time series.
-        """
-        gateopeningwidth = getattr(self, "gateopeningwidth", None)
-        crestwidth = getattr(self, "crestwidth", None)
-
-        if (
-            gateopeningwidth is not None
-            and crestwidth is not None
-            and not isinstance(gateopeningwidth, (TimModel, ForcingModel))
-            and gateopeningwidth > crestwidth
-        ):
-            raise ValueError(
-                "`gateOpeningWidth` should be smaller than or equal to `crestWidth`."
-            )
-        return self
-
-
-class Gate(CrestWidthValidator, Structure):
+class Gate(Structure):
     """Gate structure.
 
     Hydraulic structure with `type=gate`, to be included in a structure file.
@@ -1005,7 +969,7 @@ class Gate(CrestWidthValidator, Structure):
     )
 
 
-class GeneralStructure(CrestWidthValidator, Structure):
+class GeneralStructure(Structure):
     """General Structure.
 
     Hydraulic structure with `type=generalStructure`, to be included in a structure file.

@@ -68,9 +68,8 @@ classDiagram
     Structure <|-- Pump
     Structure <|-- Compound
     Structure <|-- Orifice
-    Structure <|-- CrestWidthValidator
-    CrestWidthValidator <|-- Gate
-    CrestWidthValidator <|-- GeneralStructure
+    Structure <|-- Gate
+    Structure <|-- GeneralStructure
     Structure <|-- Dambreak
     Structure <|-- Bridge
 
@@ -464,14 +463,6 @@ flowchart TD
     E -- False --> G[OK]
 ```
 
-#### CrestWidthValidator (shared mixin)
-
-```
-class CrestWidthValidator(Structure):
-    # Shared validator used by Gate and GeneralStructure.
-    # Validates that gateOpeningWidth <= crestWidth when both are static values.
-```
-
 #### Gate (type = gate)
 
 ```
@@ -488,22 +479,12 @@ class Gate(Structure):
         GateOpeningHorizontalDirection.symmetric.value,
         alias="gateOpeningHorizontalDirection",
     )
-
-    # Validator: gateOpeningWidth must be <= crestWidth when both are static values
 ```
 
-Validation logic for Gate width:
-
-```mermaid
-flowchart TD
-    A[Create Gate] --> B{crestWidth provided?}
-    B -- No --> D[OK]
-    B -- Yes --> C{gateOpeningWidth static value?}
-    C -- No --> D[OK]
-    C -- Yes --> E{gateOpeningWidth <= crestWidth?}
-    E -- Yes --> D[OK]
-    E -- No --> Err[Error]
-```
+For both `Gate` and `GeneralStructure`, HYDROLIB-core preserves the supplied
+`gateOpeningWidth` when reading and writing a structure file, even if it is
+negative or exceeds `crestWidth`. D-Flow FM applies the width limits during
+the calculation.
 
 #### GeneralStructure (type = generalStructure)
 
