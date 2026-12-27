@@ -614,17 +614,17 @@ class FortranScientificNotationConverter:
         return new_values
 
 
-def parse_files_names(raw_value: str) -> list[str]:
-    """Split `ExtForceFileNew` into file names.
+def parse_files_names(raw_value: str, *, split_on_comma: bool = True) -> list[str]:
+    """Split a list of file names, preserving quoted names with spaces.
 
-    Supports whitespace and comma separators while preserving quoted file names with spaces.
-    Empty tokens are ignored.
+    Commas are separators for ExtForceFileNew but part of polygon file names.
     """
     file_names = []
 
     if raw_value:
         lexer = shlex.shlex(raw_value, posix=False)
-        lexer.whitespace += ","
+        if split_on_comma:
+            lexer.whitespace += ","
         lexer.whitespace_split = True
 
         for token in lexer:

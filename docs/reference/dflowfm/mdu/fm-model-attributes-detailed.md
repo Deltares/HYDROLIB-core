@@ -433,6 +433,7 @@ classDiagram
       hisinterval: List[float] (alias=hisInterval)
       xlsinterval: List[float] (alias=xlsInterval)
       mapfile: DiskOnlyFileModel [file] (alias=mapFile)
+      mapoutputpolygonfile?: List[PolyFile|DiskOnlyFileModel] [file] (alias=mapOutputPolygonFile)
       mapinterval: List[float] (alias=mapInterval)
       rstinterval: List[float] (alias=rstInterval)
       mapformat: int (alias=mapFormat)
@@ -446,6 +447,17 @@ classDiagram
     class FMModel
     FMModel *-- Output : output
 ```
+
+Use `mapOutputPolygonFile` to limit map output to the areas defined by one or
+more polygon files. Separate paths with spaces and quote paths that contain
+spaces. Relative paths refer to the directory containing the MDU file.
+
+```ini
+[Output]
+mapOutputPolygonFile = "areas/west bay.pol" areas/east.pol
+```
+
+Omit the keyword to keep map output for the full grid.
 
 ### Output B — history (his) write toggles (subset)
 
