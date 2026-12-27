@@ -749,6 +749,7 @@ def recursive_converter(
     remove_legacy: bool = False,
     debug: bool = False,
     recurse: bool = False,
+    path_style: PathStyle | None = None,
 ):
     """Migrate all external forcings files in a directory tree to the new format.
 
@@ -761,6 +762,8 @@ def recursive_converter(
                 Enable debug mode. In debug mode unsupported quantities will be skipped and not raise an error.
                 Defaults to False.
         recurse (bool, optional): Recursively load files referenced by the existing external forcing model. Defaults to False.
+        path_style (PathStyle, optional): Style of absolute paths in each model.
+            Defaults to the current operating system's style.
     """
     mdu_files = [
         path for path in Path(root_dir).rglob("*.mdu") if "_ext" not in path.name
@@ -774,7 +777,7 @@ def recursive_converter(
         for path in tqdm(mdu_files, desc="Converting files"):
             try:
                 converter = ExternalForcingConverter.from_mdu(
-                    path, debug=debug, recurse=recurse
+                    path, path_style=path_style, debug=debug, recurse=recurse
                 )
                 _, _ = converter.update()
                 converter.save(backup=backup)
