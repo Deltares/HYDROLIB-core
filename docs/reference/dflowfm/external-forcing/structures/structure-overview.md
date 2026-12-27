@@ -559,48 +559,59 @@ class Dambreak(Structure):
     algorithm: DambreakAlgorithm = Field(alias="algorithm")
 
     crestlevelini: float = Field(alias="crestLevelIni")
-    breachwidthini: float = Field(alias="breachWidthIni")
-    crestlevelmin: float = Field(alias="crestLevelMin")
     t0: float = Field(alias="t0")
-    timetobreachtomaximumdepth: float = Field(alias="timeToBreachToMaximumDepth")
-    f1: float = Field(alias="f1")
-    f2: float = Field(alias="f2")
-    ucrit: float = Field(alias="uCrit")
+
+    # Required only for algorithm 2 (Verheij-van der Knaap)
+    breachwidthini: float | None = Field(None, alias="breachWidthIni")
+    crestlevelmin: float | None = Field(None, alias="crestLevelMin")
+    timetobreachtomaximumdepth: float | None = Field(None, alias="timeToBreachToMaximumDepth")
+    f1: float | None = Field(None, alias="f1")
+    f2: float | None = Field(None, alias="f2")
+    ucrit: float | None = Field(None, alias="uCrit")
 
     # Optional custom water level locations (either XY or nodeId per side)
-    waterlevelupstreamlocationx: float | None = Field(alias="waterLevelUpstreamLocationX")
-    waterlevelupstreamlocationy: float | None = Field(alias="waterLevelUpstreamLocationY")
-    waterleveldownstreamlocationx: float | None = Field(alias="waterLevelDownstreamLocationX")
-    waterleveldownstreamlocationy: float | None = Field(alias="waterLevelDownstreamLocationY")
-    waterlevelupstreamnodeid: str | None = Field(alias="waterLevelUpstreamNodeId")
-    waterleveldownstreamnodeid: str | None = Field(alias="waterLevelDownstreamNodeId")
+    waterlevelupstreamlocationx: float | None = Field(None, alias="waterLevelUpstreamLocationX")
+    waterlevelupstreamlocationy: float | None = Field(None, alias="waterLevelUpstreamLocationY")
+    waterleveldownstreamlocationx: float | None = Field(None, alias="waterLevelDownstreamLocationX")
+    waterleveldownstreamlocationy: float | None = Field(None, alias="waterLevelDownstreamLocationY")
+    waterlevelupstreamnodeid: str | None = Field(None, alias="waterLevelUpstreamNodeId")
+    waterleveldownstreamnodeid: str | None = Field(None, alias="waterLevelDownstreamNodeId")
 
     # Only for algorithm=3
-    dambreaklevelsandwidths: TimModel | ForcingModel | None = Field(alias="dambreakLevelsAndWidths")
+    dambreaklevelsandwidths: float | TimModel | ForcingModel | None = Field(
+        None, alias="dambreakLevelsAndWidths"
+    )
 
     # Validators:
     # - algorithm: coerce to int and require 1..3
     # - dambreakLevelsAndWidths only allowed when algorithm == 3
-    # - For each side (upstream/downstream): either (X & Y) or (NodeId), but not both
+    # - Each custom water level point can be omitted
 ```
 
-Algorithm-specific checks:
+All three algorithms require `startLocationX`, `startLocationY`, `crestLevelIni` and `t0`.
+Only algorithm 2 requires the six growth parameters listed above.
+Its upstream and downstream water level points are independently optional.
+For each custom point, supply a node ID or both coordinates.
+
+For algorithm 3, the kernel needs a time series. Supply it through
+`dambreakLevelsAndWidths` in this file format. The model checks that this field
+is used only with algorithm 3, but does not check for a missing time series.
+
+**Model validation**
 
 ```mermaid
 flowchart TD
     A[Create Dambreak] --> B[Parse algorithm as int]
     B -->|not in 1..3| Err1[Error]
-    B -->|==3| C[dambreakLevelsAndWidths provided?]
-    C -- Yes --> D[OK]
-    C -- No --> Err2[Error: required for algorithm 3]
-    B -->|==1 or ==2| E[dambreakLevelsAndWidths provided?]
+    B -->|==3| F[Each water level point omitted, node ID only or XY pair only?]
+    B -->|==2| C[All six growth parameters provided?]
+    C -- No --> Err2[Error: missing growth parameter]
+    C -- Yes --> E[dambreakLevelsAndWidths provided?]
+    B -->|==1| E
     E -- Yes --> Err3[Error: not allowed]
-    E -- No --> D
-
-    A --> F[Upstream WL: nodeId XOR X&Y?]
+    E -- No --> F
+    F -- Yes --> D[OK]
     F -- No --> Err4[Specify either node or both X and Y]
-    A --> G[Downstream WL: nodeId XOR X&Y?]
-    G -- No --> Err5[Specify either node or both X and Y]
 ```
 
 #### Bridge (type = bridge)
