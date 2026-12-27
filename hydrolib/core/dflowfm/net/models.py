@@ -68,76 +68,77 @@ class Mesh2d(BaseModel):
     )
 
     @property
-    def mesh2d_node_x(self) -> np.ndarray[float]:
+    def mesh2d_node_x(self) -> npt.NDArray[np.float64]:
         """The x-coordinates of the nodes in the mesh.
 
         Returns:
-            ndarray[float]: A 1D double array describing the x-coordinates of the nodes.
+            npt.NDArray[np.float64]: A 1D double array describing the x-coordinates of the nodes.
         """
         return self.meshkernel.mesh2d_get().node_x
 
     @property
-    def mesh2d_node_y(self) -> np.ndarray[float]:
+    def mesh2d_node_y(self) -> npt.NDArray[np.float64]:
         """The y-coordinates of the nodes in the mesh.
 
         Returns:
-            ndarray[float]: A 1D double array describing the y-coordinates of the nodes.
+            npt.NDArray[np.float64]: A 1D double array describing the y-coordinates of the nodes.
         """
         return self.meshkernel.mesh2d_get().node_y
 
     @property
-    def mesh2d_edge_x(self) -> np.ndarray[float]:
+    def mesh2d_edge_x(self) -> npt.NDArray[np.float64]:
         """The x-coordinates of the mesh edges' middle points.
 
         Returns:
-            ndarray[float]: A 1D double array describing x-coordinates of the mesh edges' middle points.
+            npt.NDArray[np.float64]: A 1D double array describing x-coordinates of the mesh edges' middle points.
         """
         return self.meshkernel.mesh2d_get().edge_x
 
     @property
-    def mesh2d_edge_y(self) -> np.ndarray[float]:
+    def mesh2d_edge_y(self) -> npt.NDArray[np.float64]:
         """The y-coordinates of the mesh edges' middle points.
 
         Returns:
-            ndarray[float]: A 1D double array describing y-coordinates of the mesh edges' middle points.
+            npt.NDArray[np.float64]: A 1D double array describing y-coordinates of the mesh edges' middle points.
         """
         return self.meshkernel.mesh2d_get().edge_y
 
     @property
-    def mesh2d_edge_nodes(self) -> np.ndarray[int, int]:
+    def mesh2d_edge_nodes(self) -> npt.NDArray[np.int32]:
         """The node indices of the mesh edges.
 
         Returns:
-            np.ndarray[int, int]: A 2D integer array (nEdges, 2) containg the two node indices for each edge.
+            npt.NDArray[np.int32]: Node indices for each edge, shape (nEdges, 2).
         """
         mesh2d_output = self.meshkernel.mesh2d_get()
         edge_nodes = mesh2d_output.edge_nodes.reshape((-1, 2))
         return edge_nodes
 
     @property
-    def mesh2d_face_x(self) -> np.ndarray[float]:
+    def mesh2d_face_x(self) -> npt.NDArray[np.float64]:
         """The x-coordinates of the mesh faces' mass centers.
 
         Returns:
-            ndarray[float]: A 1D double array describing x-coordinates of the mesh faces' mass centers.
+            npt.NDArray[np.float64]: A 1D double array describing x-coordinates of the mesh faces' mass centers.
         """
         return self.meshkernel.mesh2d_get().face_x
 
     @property
-    def mesh2d_face_y(self) -> np.ndarray[float]:
+    def mesh2d_face_y(self) -> npt.NDArray[np.float64]:
         """The y-coordinates of the mesh faces' mass centers.
 
         Returns:
-            ndarray[float]: A 1D double array describing y-coordinates of the mesh faces' mass centers.
+            npt.NDArray[np.float64]: A 1D double array describing y-coordinates of the mesh faces' mass centers.
         """
         return self.meshkernel.mesh2d_get().face_y
 
     @property
-    def mesh2d_face_nodes(self) -> np.ndarray[int, int]:
+    def mesh2d_face_nodes(self) -> npt.NDArray[np.int32 | np.intp]:
         """The node indices of the mesh faces.
 
         Returns:
-            np.ndarray[int, int]: A 2D integer array describing the nodes composing each mesh 2d face. A 2D integer array (nFaces, maxNodesPerFace) containg the node indices for each face.
+            npt.NDArray[np.int32 | np.intp]: Node indices for each face, shape
+            (nFaces, maxNodesPerFace). Empty meshes return an int32 array.
         """
         mesh2d_output = self.meshkernel.mesh2d_get()
         npf = mesh2d_output.nodes_per_face
@@ -588,7 +589,7 @@ class Link1d2d(BaseModel):
     meshkernel: mk.MeshKernel = Field(default_factory=mk.MeshKernel)
 
     @property
-    def link1d2d(self) -> np.ndarray[np.int32]:
+    def link1d2d(self) -> npt.NDArray[np.int32]:
         contacts = self.meshkernel.contacts_get()
         link1d2d_arr = np.stack(
             [contacts.mesh1d_indices, contacts.mesh2d_indices], axis=1
@@ -596,18 +597,20 @@ class Link1d2d(BaseModel):
         return link1d2d_arr
 
     @property
-    def link1d2d_contact_type(self) -> np.ndarray[np.int32]:
+    def link1d2d_contact_type(self) -> npt.NDArray[np.intp]:
         contacts = self.meshkernel.contacts_get()
         link1d2d_contact_type_arr = np.full(contacts.mesh1d_indices.size, 3)
         return link1d2d_contact_type_arr
 
     @property
-    def link1d2d_id(self) -> np.ndarray[object]:
+    def link1d2d_id(self) -> npt.NDArray[np.str_ | np.float64]:
+        """Link identifiers. NumPy infers float64 when the list is empty."""
         link1d2d_id_arr = np.array([f"{n1d:d}_{f2d:d}" for n1d, f2d in self.link1d2d])
         return link1d2d_id_arr
 
     @property
-    def link1d2d_long_name(self) -> np.ndarray[object]:
+    def link1d2d_long_name(self) -> npt.NDArray[np.str_ | np.float64]:
+        """Link names. NumPy infers float64 when the list is empty."""
         link1d2d_id_arr = np.array([f"{n1d:d}_{f2d:d}" for n1d, f2d in self.link1d2d])
         return link1d2d_id_arr
 

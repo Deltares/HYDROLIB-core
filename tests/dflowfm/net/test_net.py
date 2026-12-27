@@ -722,6 +722,18 @@ class TestNCExplorer:
         assert explorer.link1d2d_var_name_mapping == link1d2d_dict
 
 
+def test_empty_network_array_types():
+    network = Network()
+    mesh = network._mesh2d
+    links = network._link1d2d
+
+    assert mesh.mesh2d_face_nodes.shape == (0, 0)
+    assert mesh.mesh2d_face_nodes.dtype == np.int32
+    assert links.link1d2d.shape == (0, 2)
+    assert links.link1d2d_id.dtype == np.float64
+    assert links.link1d2d_long_name.dtype == np.float64
+
+
 def test_add_1d2d_links():
 
     # Create branch
@@ -747,6 +759,17 @@ def test_add_1d2d_links():
 
     # Add links from 1d to 2d
     network._link1d2d._link_from_1d_to_2d(node_mask=node_mask, polygon=exterior)
+    mesh = network._mesh2d
+    links = network._link1d2d
+    assert mesh.mesh2d_node_x.dtype == mesh.mesh2d_node_y.dtype == np.float64
+    assert mesh.mesh2d_edge_x.dtype == mesh.mesh2d_edge_y.dtype == np.float64
+    assert mesh.mesh2d_face_x.dtype == mesh.mesh2d_face_y.dtype == np.float64
+    assert mesh.mesh2d_edge_nodes.dtype == np.int32
+    assert mesh.mesh2d_face_nodes.dtype == np.intp
+    assert links.link1d2d.dtype == np.int32
+    assert links.link1d2d_contact_type.dtype == np.intp
+    assert np.issubdtype(links.link1d2d_id.dtype, np.str_)
+    assert np.issubdtype(links.link1d2d_long_name.dtype, np.str_)
     assert np.array_equiv(
         network._link1d2d.link1d2d,
         np.array([[3, 70], [4, 62], [5, 54], [6, 45], [7, 37], [8, 29]]),
