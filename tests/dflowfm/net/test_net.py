@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, assert_type
 
 import netCDF4 as nc
 import numpy as np
@@ -19,6 +19,18 @@ from hydrolib.core.dflowfm.net.models import Branch, Mesh2d, Network, NetworkMod
 from hydrolib.core.dflowfm.net.reader import NCExplorer
 from hydrolib.core.dflowfm.net.writer import FillValueConfiguration, UgridWriter
 from tests.utils import is_macos, test_input_dir, test_output_dir
+
+
+@pytest.mark.parametrize("name", [None, "my_branch"])
+def test_mesh1d_add_branch_returns_name(name: str | None):
+    network = Network()
+    branch = Branch(geometry=np.array([[0.0, 0.0], [100.0, 0.0]]))
+    branch.generate_nodes(mesh1d_edge_length=10.0)
+
+    branch_id = assert_type(network.mesh1d_add_branch(branch, name=name), str)
+
+    assert branch_id == ("br00000" if name is None else name)
+    assert network._mesh1d.branches[branch_id] is branch
 
 
 @pytest.mark.plots

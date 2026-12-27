@@ -878,11 +878,11 @@ class Mesh1d(BaseModel):
     def _add_branch(
         self,
         branch: Branch,
-        name: str = None,
+        name: str | None = None,
         branch_order: int = -1,
-        long_name: str = None,
+        long_name: str | None = None,
         force_midpoint: bool = True,
-    ):
+    ) -> str:
         """Add the branch to mesh1d.
 
         Args:
@@ -1208,11 +1208,12 @@ class Network:
     def mesh1d_add_branch(
         self,
         branch: Branch,
-        name: str = None,
+        name: str | None = None,
         branch_order: int = -1,
-        long_name: str = None,
+        long_name: str | None = None,
         force_midpoint: bool = True,
-    ) -> None:
+    ) -> str:
+        """Add a branch and return its supplied or automatically generated name."""
         name = self._mesh1d._add_branch(
             branch=branch,
             name=name,
