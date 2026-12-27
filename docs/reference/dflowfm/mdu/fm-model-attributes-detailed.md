@@ -407,6 +407,10 @@ Note: The `[Output]` section contains many toggles and file/interval settings. T
 
 ### Output A — directories, observation and base files
 
+Within each `obsFile` (`.xyn` or `.ini`), observation point names must be nonempty
+and unique. Different names may refer to the same coordinates. An omitted INI
+`name` uses the default `id`, while an explicitly blank `name` raises an error.
+
 ```mermaid
 classDiagram
     direction TB

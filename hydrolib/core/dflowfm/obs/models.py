@@ -13,6 +13,7 @@ from hydrolib.core.dflowfm.ini.util import (
     enum_value_parser,
     make_list,
 )
+from hydrolib.core.dflowfm.validators.fields import _ObservationPointNameValidator
 
 
 class ObservationPointGeneral(INIGeneral):
@@ -94,11 +95,23 @@ class ObservationPoint(INIBasedModel):
         )
         return location_validator.validate()
 
+    @model_validator(mode="before")
+    @classmethod
+    def _validate_name(cls, values):
+        # The INI parser represents a blank property as None. Check it before
+        # INIBasedModel drops None values and applies the omitted-name default.
+        values = cls._convert_section_to_dict(values)
+        if isinstance(values, dict) and "name" in values:
+            name = values["name"]
+            if name is None or (isinstance(name, str) and not name.strip()):
+                raise ValueError("Name cannot be empty.")
+        return values
+
     def _get_identifier(self, data: dict) -> Optional[str]:
         return data.get("name")
 
 
-class ObservationPointModel(INIModel):
+class ObservationPointModel(_ObservationPointNameValidator, INIModel):
     """
     The overall observation point model that contains the contents of one observation point file.
 

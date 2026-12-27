@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from hydrolib.core.base.models import ModelSaveSettings, SerializerConfig
 from hydrolib.core.dflowfm.xyn.models import XYNModel, XYNPoint
@@ -103,6 +104,20 @@ class TestXYNSerializer:
 
 
 class TestXYNModel:
+    def test_rejects_duplicate_names_at_different_locations(self, tmp_path):
+        path = tmp_path / "stations_obs.xyn"
+        path.write_text("1 2 North\n3 4 'North'\n")
+        with pytest.raises(
+            ValidationError, match="Duplicate observation point name 'North'"
+        ):
+            XYNModel(path)
+
+    def test_distinct_names_can_share_coordinates(self):
+        model = XYNModel(
+            points=[XYNPoint(x=1, y=2, n="North"), XYNPoint(x=1, y=2, n="South")]
+        )
+        assert len(model.points) == 2
+
     def test_initialization(self):
         model = XYNModel()
 

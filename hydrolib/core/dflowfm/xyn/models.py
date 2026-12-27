@@ -12,6 +12,7 @@ from hydrolib.core.base.models import (
     SerializerConfig,
 )
 from hydrolib.core.base.utils import str_is_empty_or_none
+from hydrolib.core.dflowfm.validators.fields import _ObservationPointNameValidator
 
 from .parser import XYNParser
 from .serializer import XYNSerializer
@@ -48,7 +49,7 @@ class XYNPoint(BaseModel):
         return value
 
 
-class XYNModel(ParsableFileModel):
+class XYNModel(_ObservationPointNameValidator, ParsableFileModel):
     """Observation station (.xyn) file."""
 
     points: List[XYNPoint] = []
