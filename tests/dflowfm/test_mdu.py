@@ -411,6 +411,62 @@ class PyTestMatchAny:
 class TestOutput:
     """Test class to test the [output] section in an MDU file."""
 
+    @pytest.mark.parametrize(
+        "files, expected_paths",
+        [
+            ("areas/west.pol", ["areas/west.pol"]),
+            (
+                '"areas/west bay.pol" areas/east,2.pol',
+                ["areas/west bay.pol", "areas/east,2.pol"],
+            ),
+        ],
+    )
+    def test_map_output_polygon_files_roundtrip(
+        self, tmp_path: Path, files: str, expected_paths: list[str]
+    ):
+        """Resolve polygon paths relative to the MDU and keep their order on save."""
+        (tmp_path / "areas").mkdir()
+        paths = [Path(name) for name in expected_paths]
+        for path in paths:
+            (tmp_path / path).write_text(
+                f"{path.stem}\n4 2\n0 0\n1 0\n0 1\n0 0\n", encoding="utf-8"
+            )
+
+        source = tmp_path / "model.mdu"
+        source.write_text(
+            f"[Output]\nmapOutputPolygonFile = {files}\n", encoding="utf-8"
+        )
+        model = FMModel(source)
+        polygons = model.output.mapoutputpolygonfile
+        assert all(isinstance(polygon, PolyFile) for polygon in polygons)
+        assert [polygon.filepath for polygon in polygons] == paths
+
+        target = tmp_path / "copy" / "model.mdu"
+        model.save(target, recurse=True, path_style="unix")
+        line = next(
+            line
+            for line in target.read_text(encoding="utf-8").splitlines()
+            if line.startswith("mapOutputPolygonFile")
+        )
+        value = line.partition("=")[2].partition("#")[0].strip()
+        assert value == files
+        reloaded = FMModel(target).output.mapoutputpolygonfile
+        assert [polygon.filepath for polygon in reloaded] == paths
+        assert [polygon.objects[0].metadata.name for polygon in reloaded] == [
+            path.stem for path in paths
+        ]
+
+    def test_map_output_polygon_files_optional(self):
+        """A model without output polygons has no extra file references."""
+        assert Output().mapoutputpolygonfile is None
+        assert Output(mapOutputPolygonFile="").mapoutputpolygonfile == []
+
+    def test_map_output_polygon_placeholder(self):
+        """A file reference need not be opened when supplied as a placeholder."""
+        placeholder = DiskOnlyFileModel(Path("area.pol"))
+        output = Output(mapOutputPolygonFile=[placeholder])
+        assert output.mapoutputpolygonfile == [placeholder]
+
     def test_obs_crs_from_mdu(self):
         fmmodel = FMModel(
             filepath=test_input_dir
@@ -1100,11 +1156,20 @@ _RECURSE_FALSE_CASES = [
         PolyFile,
         id="crsfile-pli",
     ),
+    pytest.param(
+        "output.mapoutputpolygonfile",
+        "area.pli",
+        _write_polyfile,
+        PolyFile,
+        True,
+        PolyFile,
+        id="mapoutputpolygonfile-pli",
+    ),
 ]
 
 
 class TestRecurseFalseDiskOnlyFileModel:
-    """Verify the five MDU sub-file fields support `recurse=False` without raising.
+    """Verify MDU sub-file fields support `recurse=False` without raising.
 
     Bug context: before the fix, `FMModel(mdu_path, recurse=False)` raised
     `ValidationError` because the loader inserted a `DiskOnlyFileModel`

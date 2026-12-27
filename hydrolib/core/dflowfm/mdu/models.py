@@ -17,9 +17,10 @@ from hydrolib.core.base.file_manager import ResolveRelativeMode
 from hydrolib.core.base.models import (
     DiskOnlyFileModel,
     FileModel,
+    ModelSaveSettings,
     set_default_disk_only_file_model,
 )
-from hydrolib.core.base.utils import PathToDictionaryConverter
+from hydrolib.core.base.utils import PathToDictionaryConverter, parse_files_names
 from hydrolib.core.dflowfm.crosssection.models import CrossDefModel, CrossLocModel
 from hydrolib.core.dflowfm.ext.models import ExtModel
 from hydrolib.core.dflowfm.extold.models import ExtOldModel
@@ -1526,6 +1527,10 @@ class Output(INIBasedModel):
             "File (.mpt) containing fixed map output times (s) w.r.t. RefDate.",
             alias="mapOutputTimeVector",
         )
+        mapoutputpolygonfile: str | None = Field(
+            "Space-separated list of polygon files limiting the area of map output.",
+            alias="mapOutputPolygonFile",
+        )
         fullgridoutput: str | None = Field(
             "Full grid output mode for layer positions (0: compact, 1: full time-varying grid layer data).",
             alias="fullGridOutput",
@@ -1797,6 +1802,9 @@ class Output(INIBasedModel):
     ] = Field(
         default_factory=lambda: DiskOnlyFileModel(None), alias="mapOutputTimeVector"
     )
+    mapoutputpolygonfile: list[PolyFile | DiskOnlyFileModel] | None = Field(
+        None, alias="mapOutputPolygonFile"
+    )
     fullgridoutput: bool = Field(False, alias="fullGridOutput")
     eulervelocities: bool = Field(False, alias="eulerVelocities")
     classmapfile: Annotated[
@@ -1837,6 +1845,33 @@ class Output(INIBasedModel):
     velocitymagnitudeclasses: list[float] = Field(
         [0.0], alias="VelocityMagnitudeClasses"
     )
+
+    @field_validator("mapoutputpolygonfile", mode="before")
+    @classmethod
+    def load_map_output_polygons(cls, value):
+        """Load polygon paths while keeping explicit file models intact."""
+        if isinstance(value, str):
+            value = parse_files_names(value, split_on_comma=False)
+        if isinstance(value, list):
+            return [
+                PolyFile(item) if isinstance(item, (str, Path)) else item
+                for item in value
+            ]
+        return value
+
+    def _convert_value(
+        self,
+        key: str,
+        v: Any,
+        config: INISerializerConfig,
+        save_settings: ModelSaveSettings,
+    ) -> str:
+        """Quote individual polygon paths before the list is joined."""
+        text = super()._convert_value(key, v, config, save_settings)
+        if key == "mapoutputpolygonfile" and isinstance(v, FileModel):
+            if any(char.isspace() for char in text):
+                return f'"{text}"'
+        return text
 
     @field_validator(
         "waterlevelclasses",
